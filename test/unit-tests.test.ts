@@ -18,7 +18,7 @@ test('a test file git ignores is not run', async () => {
     `${strayFolder}/stray.test.ts`,
     `import { test } from 'vitest'\ntest('stray', () => {})\n`,
   )
-  const vitest = await createVitest('test', { watch: false })
+  const vitest = await createVitest({ watch: false })
   try {
     const files = (await vitest.globTestSpecifications()).map((s) =>
       s.moduleId.replaceAll(path.sep, '/'),
