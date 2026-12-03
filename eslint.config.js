@@ -29,6 +29,23 @@ export default [
     },
   },
   {
+    // The app talks to the fake call tracker only over HTTP, never by import.
+    files: ['src/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/fake/**', 'fake/**'],
+              message: 'The app reaches the fake only over HTTP.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     ignores: [
       'dist',
       '.output',

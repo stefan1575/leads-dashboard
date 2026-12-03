@@ -10,6 +10,7 @@
     "build": "vite build",
     "check": "node check.mjs",
     "format": "prettier --write .",
+    "fake": "node fake/call-tracker/main.ts",
     "proof": "node tools/proof.mjs"
   },
   "dependencies": {

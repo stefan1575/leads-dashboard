@@ -2,5 +2,8 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  test: { include: ['src/**/*.test.{ts,tsx}'], allowOnly: false },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}', 'fake/**/*.test.ts'],
+    allowOnly: false,
+  },
 })
