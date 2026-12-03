@@ -1,6 +1,7 @@
 //  @ts-check
 
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { tanstackConfig } from '@tanstack/eslint-config'
 import tseslint from 'typescript-eslint'
 
@@ -83,12 +84,36 @@ const globToRegex = (glob) =>
   '$'
 
 /**
- * `no-restricted-imports` sees only `import … from`, so this holds the same
- * boundaries for `import()`. A name only known when the code runs can't be
- * checked, so it is refused.
+ * Every name an import can be known by: as written, and, for a path, the file
+ * it points at from the project's root, e.g. `../server/./db/database` from
+ * `src/ui/` is `src/server/db/database`. So a path that takes a detour can't
+ * slip past a boundary.
+ * @param {string} name
+ * @param {string} filename
+ */
+const namesOf = (name, filename) => {
+  const fromRoot = name.startsWith('#/')
+    ? path.posix.join('src', name.slice(2))
+    : name.startsWith('.')
+      ? path
+          .relative(
+            import.meta.dirname,
+            path.resolve(path.dirname(filename), name),
+          )
+          .split(path.sep)
+          .join('/')
+      : null
+  return fromRoot === null ? [name] : [name, fromRoot]
+}
+
+/**
+ * `no-restricted-imports` matches an import's name only as written, and sees
+ * only `import … from`. This holds the same boundaries for every import,
+ * `import()` too, by the file each one points at. A name only known when the
+ * code runs can't be checked, so it is refused.
  * @type {import('eslint').Rule.RuleModule}
  */
-const importOnDemand = {
+const importPaths = {
   meta: {
     type: 'problem',
     schema: [
@@ -118,7 +143,30 @@ const importOnDemand = {
       matches: regexes.map((regex) => new RegExp(regex)),
       message,
     }))
+    /**
+     * @param {import('estree').Node} node
+     * @param {string} name
+     */
+    const check = (node, name) => {
+      const names = namesOf(name, context.filename)
+      const broken = tests.find(({ matches }) =>
+        matches.some((match) => names.some((each) => match.test(each))),
+      )
+      if (broken !== undefined)
+        context.report({ node, message: broken.message })
+    }
+    /** @param {import('estree').ImportDeclaration | import('estree').ExportAllDeclaration | import('estree').ExportNamedDeclaration} node */
+    const fromDeclaration = (node) => {
+      if (
+        node.source?.type === 'Literal' &&
+        typeof node.source.value === 'string'
+      )
+        check(node, node.source.value)
+    }
     return {
+      ImportDeclaration: fromDeclaration,
+      ExportAllDeclaration: fromDeclaration,
+      ExportNamedDeclaration: fromDeclaration,
       ImportExpression(node) {
         const source = node.source
         const name =
@@ -136,11 +184,7 @@ const importOnDemand = {
           })
           return
         }
-        const broken = tests.find(({ matches }) =>
-          matches.some((match) => match.test(name)),
-        )
-        if (broken !== undefined)
-          context.report({ node, message: broken.message })
+        check(node, name)
       },
     }
   },
@@ -149,7 +193,7 @@ const importOnDemand = {
 /** @param {Array<{ group: string[], message: string }>} patterns */
 const restrictImports = (patterns) => ({
   'no-restricted-imports': ['error', { patterns }],
-  'boundaries/import-on-demand': [
+  'boundaries/import-paths': [
     'error',
     patterns.map(({ group, message }) => ({
       regexes: group.map(globToRegex),
@@ -192,7 +236,7 @@ export default [
   ...tanstackConfig,
   ...tseslint.configs.strictTypeChecked,
   {
-    plugins: { boundaries: { rules: { 'import-on-demand': importOnDemand } } },
+    plugins: { boundaries: { rules: { 'import-paths': importPaths } } },
     languageOptions: {
       parserOptions: { project: true, tsconfigRootDir: import.meta.dirname },
     },

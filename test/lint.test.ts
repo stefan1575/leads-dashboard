@@ -29,7 +29,7 @@ async function problems(
         'no-restricted-globals',
         'no-restricted-properties',
         'no-restricted-syntax',
-        'boundaries/import-on-demand',
+        'boundaries/import-paths',
       ].includes(m.ruleId ?? ''),
     )
     .map((m) => m.message)
@@ -58,6 +58,8 @@ describe('lint fails', () => {
     ['src/routes/example.tsx', '../server/db/schema'],
     ['src/ui/example.tsx', '#/server/db/schema'],
     ['src/ui/example.tsx', 'drizzle-orm'],
+    ['src/ui/example.tsx', '../server/./db/database'],
+    ['src/routes/example.tsx', '../ui/../server/db/schema'],
   ])(
     'an import of the database from the UI: %s imports %s',
     async (file, from) => {
@@ -73,6 +75,9 @@ describe('lint fails', () => {
   test.each([
     ['src/ui/example.tsx', '#/server/db/database'],
     ['src/routes/example.tsx', '../server/db/schema'],
+    ['src/ui/example.tsx', '../server/./db/database'],
+    ['src/ui/example.tsx', '../ui/../server/db/database'],
+    ['src/ui/parts/example.tsx', '../.././server//db/database'],
     ['src/ui/example.tsx', 'drizzle-orm'],
   ])(
     'an import of the database on demand from the UI: %s imports %s',
