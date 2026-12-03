@@ -56,7 +56,7 @@ function Row({ message }: { message: MessageItem }) {
         <td className="truncate px-3 py-2 text-neutral-700">
           {message.source}
         </td>
-        <td className="px-3 py-2 text-neutral-700">
+        <td className="break-words px-3 py-2 text-neutral-700">
           <Detail message={message} />
         </td>
         <td className="px-3 py-2 text-right">
@@ -127,31 +127,34 @@ export function ActivityList({
       {byDay(list.messages, dayHeading).map(({ day, items }) => (
         <section key={day} aria-label={day} className="space-y-2">
           <h2 className="text-sm font-semibold text-neutral-800">{day}</h2>
-          <table className="w-full table-fixed border-collapse rounded bg-white text-left text-sm shadow-sm">
-            <colgroup>
-              <col className="w-24" />
-              <col className="w-24" />
-              <col className="w-48" />
-              <col className="w-44" />
-              <col />
-              <col className="w-56" />
-            </colgroup>
-            <thead className="sr-only">
-              <tr>
-                <th>When</th>
-                <th>What</th>
-                <th>Person</th>
-                <th>Source</th>
-                <th>Detail</th>
-                <th>Recording</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((message) => (
-                <Row key={message.id} message={message} />
-              ))}
-            </tbody>
-          </table>
+          {/* The fixed columns take 49rem; Detail keeps at least 16rem, and the table scrolls sideways when that doesn't fit. */}
+          <div className="overflow-x-auto rounded shadow-sm">
+            <table className="w-full min-w-[65rem] table-fixed border-collapse bg-white text-left text-sm">
+              <colgroup>
+                <col className="w-24" />
+                <col className="w-24" />
+                <col className="w-48" />
+                <col className="w-44" />
+                <col />
+                <col className="w-56" />
+              </colgroup>
+              <thead className="sr-only">
+                <tr>
+                  <th>When</th>
+                  <th>What</th>
+                  <th>Person</th>
+                  <th>Source</th>
+                  <th>Detail</th>
+                  <th>Recording</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((message) => (
+                  <Row key={message.id} message={message} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ))}
       {pager}

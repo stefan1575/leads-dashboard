@@ -154,6 +154,26 @@ test("staff open a client's Activity and play a call's recording", async ({
   })
   expect(inside.status()).toBe(206)
   expect(inside.headers()['content-range']).toMatch(/^bytes 10-19\/\d+$/)
+
+  // On a narrower screen a text's words still stay inside their column.
+  await page.setViewportSize({ width: 1024, height: 768 })
+  const textDetail = page
+    .getByRole('cell', { name: `“${text.body}”`, exact: true })
+    .first()
+  const overflow = await textDetail.evaluate((cell) => {
+    const words = document.createRange()
+    words.selectNodeContents(cell)
+    return Math.max(
+      0,
+      ...Array.from(
+        words.getClientRects(),
+        (fragment) => fragment.right - cell.getBoundingClientRect().right,
+      ),
+    )
+  })
+  expect(overflow, 'message text must stay inside its cell').toBeLessThan(1)
+  await textDetail.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('activity-narrow.png') })
 })
 
 interface TrackerText {
