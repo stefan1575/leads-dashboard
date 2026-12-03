@@ -189,3 +189,15 @@ describe('lint passes', () => {
     ).toEqual([])
   })
 })
+
+describe('lint skips', () => {
+  test.each([
+    ['test/test-results/review.test.ts'],
+    ['e2e/test-results/a.ts'],
+    ['playwright-report/index.ts'],
+    ['dist/a.js'],
+    ['.output/server/index.mjs'],
+  ])('%s, which git ignores', async (filePath) => {
+    expect(await eslint.isPathIgnored(filePath)).toBe(true)
+  })
+})

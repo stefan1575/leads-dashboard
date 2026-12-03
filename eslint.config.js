@@ -1,5 +1,6 @@
 //  @ts-check
 
+import { readFileSync } from 'node:fs'
 import { tanstackConfig } from '@tanstack/eslint-config'
 import tseslint from 'typescript-eslint'
 
@@ -42,6 +43,23 @@ const http = {
   message: 'Only src/server/call-tracker/ talks to the call tracker over HTTP.',
 }
 const callTrackerModule = 'src/server/call-tracker/**'
+
+/**
+ * What git ignores, lint ignores too: a name with no slash but at its end
+ * matches at any depth, as it does for git.
+ */
+const gitIgnored = readFileSync(new URL('.gitignore', import.meta.url), 'utf8')
+  .split(/\r?\n/)
+  .map((line) => line.trim())
+  .filter((line) => line !== '' && !line.startsWith('#'))
+  .map((line) => {
+    const name = line.replace(/\/$/, '')
+    return name.startsWith('/')
+      ? name.slice(1)
+      : name.includes('/')
+        ? name
+        : `**/${name}`
+  })
 
 /**
  * A pattern above as a regular expression on an import's name: `**` is any
@@ -235,13 +253,6 @@ export default [
     },
   },
   {
-    ignores: [
-      'dist',
-      '.output',
-      'src/routeTree.gen.ts',
-      'test-results',
-      'playwright-report',
-      'drizzle',
-    ],
+    ignores: [...gitIgnored, 'src/routeTree.gen.ts', 'drizzle'],
   },
 ]
