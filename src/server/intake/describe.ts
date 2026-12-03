@@ -12,7 +12,7 @@ import type { Call, Text } from '#/server/call-tracker'
 import type { Delivery } from './deliveries'
 
 export interface DeliveryItem {
-  kind: 'call' | 'text' | 'company' | 'number'
+  kind: 'call' | 'text' | 'company' | 'number' | 'recording'
   id: string
   summary: string
 }
@@ -29,7 +29,21 @@ const text = (t: Text): DeliveryItem => ({
   summary: `${t.contactNumber} · ${t.direction} · ${t.source}: “${t.body}”`,
 })
 
+const recordingRequest = /^GET \/v1\/recordings\/([^/?]+)$/
+
 export function describeDelivery(delivery: Delivery): Array<DeliveryItem> {
+  const recording = recordingRequest.exec(delivery.request)
+  if (recording?.[1] !== undefined) {
+    if (!delivery.accepted) return []
+    const kilobytes = (delivery.body.byteLength / 1024).toFixed(1)
+    return [
+      {
+        kind: 'recording',
+        id: decodeURIComponent(recording[1]),
+        summary: `${decodeURIComponent(recording[1])} · ${delivery.contentType ?? 'no type'}, ${kilobytes} KB`,
+      },
+    ]
+  }
   let body: unknown
   try {
     body = JSON.parse(bodyText(delivery))

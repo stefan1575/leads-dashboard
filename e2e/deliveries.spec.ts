@@ -24,8 +24,18 @@ test('the Deliveries page lists made-up calls and texts as they come in', async 
 
   await expect(table.getByText('call', { exact: true }).first()).toBeVisible()
   await expect(table.getByText('text', { exact: true }).first()).toBeVisible()
+  await expect(
+    table.getByText('recording', { exact: true }).first(),
+  ).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('deliveries.png') })
+
+  // Further down, the pages of calls and texts the API answered with.
+  await table
+    .getByRole('row')
+    .filter({ hasText: 'GET /v1/calls' })
+    .first()
+    .scrollIntoViewIfNeeded()
   await page.screenshot({
-    path: test.info().outputPath('deliveries.png'),
-    fullPage: false,
+    path: test.info().outputPath('calls-and-texts.png'),
   })
 })
