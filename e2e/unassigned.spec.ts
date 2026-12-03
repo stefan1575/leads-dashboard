@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { deliverCall } from './deliver'
-import { signInWith } from './sign-in'
+import { signInWith, waitForTheApp } from './sign-in'
 import { firstLink } from './where'
 
 test('staff page through Unassigned to an older call after 201 newer ones', async ({
@@ -21,6 +21,7 @@ test('staff page through Unassigned to an older call after 201 newer ones', asyn
   await page.setViewportSize({ width: 1440, height: 900 })
   await signInWith(page, firstLink('unassigned@example.test'))
   await page.goto('/unassigned')
+  await waitForTheApp(page)
   await expect(
     page.getByRole('listitem').filter({ hasText: 'paging-company' }),
   ).toContainText('201 calls')

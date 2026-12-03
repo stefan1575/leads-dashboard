@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { signInWith, waitForTheApp } from './sign-in'
+import { signInWith, waitForTheApp, watchTheApp } from './sign-in'
 import { firstLink } from './where'
 import type { Request } from '@playwright/test'
 
@@ -11,6 +11,7 @@ test('the first staff member signs in, adds a person, and that person signs in',
   baseURL,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 })
+  await watchTheApp(page)
 
   // Signed out, every page leads to the sign-in page.
   await page.goto('/deliveries')

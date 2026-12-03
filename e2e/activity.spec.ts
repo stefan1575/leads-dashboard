@@ -71,6 +71,7 @@ test("staff open a client's Activity and play a call's recording", async ({
   const play = page.getByRole('button', { name: /^Play the recording/ })
   await expect(async () => {
     await page.reload()
+    await waitForTheApp(page)
     await expect(play.first()).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 60_000 })
 

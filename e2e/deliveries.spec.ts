@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { signInWith } from './sign-in'
+import { signInWith, waitForTheApp } from './sign-in'
 import { firstLink } from './where'
 import type { Page } from '@playwright/test'
 
@@ -18,6 +18,7 @@ test('the Deliveries page lists made-up calls and texts as they come in', async 
   const table = page.getByRole('table')
   await expect(async () => {
     await page.goto('/deliveries')
+    await waitForTheApp(page)
     await expect(
       table.getByRole('cell', { name: 'Webhook' }).first(),
     ).toBeVisible({ timeout: 1000 })

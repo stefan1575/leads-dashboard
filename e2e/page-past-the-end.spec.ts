@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { deliverCall } from './deliver'
-import { signInWith } from './sign-in'
+import { signInWith, waitForTheApp } from './sign-in'
 import { firstLink } from './where'
 
 // A list can shrink after its page link is made, as when a company is linked
@@ -21,6 +21,7 @@ test('a page of Unassigned past its end links back to the calls that remain', as
   await page.setViewportSize({ width: 1440, height: 900 })
   await signInWith(page, firstLink('past-the-end@example.test'))
   await page.goto('/unassigned?page=50')
+  await waitForTheApp(page)
   await expect(page.getByText('No calls or texts.')).toBeVisible()
   await page.screenshot({
     path: test.info().outputPath('page-past-the-end.png'),
