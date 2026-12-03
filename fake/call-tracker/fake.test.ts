@@ -116,12 +116,38 @@ describe('the API', () => {
     expect(own.data.length).toBeGreaterThan(0)
     expect(own.data.every((c) => c.companyId === company.id)).toBe(true)
     const since = await json<{ data: Array<Call> }>(
-      await get(`/v1/calls?since=${encodeURIComponent(middle.startedAt)}`),
+      await get(`/v1/calls?since=${encodeURIComponent(middle.finishedAt)}`),
     )
-    expect(since.data.every((c) => c.startedAt > middle.startedAt)).toBe(true)
+    expect(since.data.every((c) => c.finishedAt > middle.finishedAt)).toBe(true)
     expect(await json<Call>(await get(`/v1/calls/${middle.id}`))).toEqual(
       middle,
     )
+  })
+
+  test('a poll by finish time gets a call that was in progress at the last poll', async () => {
+    const hook = await receiver()
+    const fake = createFake({
+      seed: 1,
+      apiKey,
+      webhookUrl: hook.url,
+      webhookSecret: secret,
+      switches: { noWebhooks: true },
+      clock: () => now,
+    })
+    const url = await listen(createServer(fake.handle))
+    const lastPoll = new Date(now.getTime() - 1000).toISOString()
+    const poll = async () =>
+      json<{ data: Array<Call> }>(
+        await fetch(`${url}/v1/calls?since=${encodeURIComponent(lastPoll)}`, {
+          headers: { authorization: `Bearer ${apiKey}` },
+        }),
+      )
+    expect((await poll()).data).toEqual([])
+    const call = await fake.finishCall()
+    expect(call.startedAt < lastPoll).toBe(true)
+    expect(call.finishedAt > lastPoll).toBe(true)
+    expect((await poll()).data.map((c) => c.id)).toEqual([call.id])
+    expect(hook.received).toEqual([])
   })
 
   test('serves a short audio recording for each answered call', async () => {
@@ -183,6 +209,20 @@ describe('the made-up world', () => {
           )
         }
         expect(Math.max(...inboundCalls.values())).toBeGreaterThan(1)
+      }
+    }
+  })
+
+  test('every Lead state has examples in the last 30 days, at every company', () => {
+    const cutoff = new Date(at.getTime() - 30 * 24 * 3600_000).toISOString()
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 42]) {
+      const fake = make(seed)
+      for (const company of fake.world.companies) {
+        const states = leadStates(fake, company.id, cutoff)
+        expect(
+          new Set(states.values()),
+          `seed ${String(seed)} ${company.id}`,
+        ).toEqual(new Set(['Never reached', 'Needs follow-up', 'Reached']))
       }
     }
   })
@@ -290,7 +330,11 @@ describe('each switch breaks its one part and nothing else', () => {
 type State = 'Never reached' | 'Needs follow-up' | 'Reached'
 
 /** A rough Lead state per person, enough to show the history has every kind. */
-function leadStates(fake: Fake, companyId: string): Map<string, State> {
+function leadStates(
+  fake: Fake,
+  companyId: string,
+  since = '',
+): Map<string, State> {
   const events = [
     ...fake.world.calls.map((c) => ({
       who: c.contactNumber,
@@ -307,7 +351,7 @@ function leadStates(fake: Fake, companyId: string): Map<string, State> {
       fromPerson: t.direction === 'inbound',
     })),
   ]
-    .filter((e) => e.companyId === companyId)
+    .filter((e) => e.companyId === companyId && e.at > since)
     .sort((a, b) => a.at.localeCompare(b.at))
   const contacted = new Set<string>()
   const waiting = new Set<string>()

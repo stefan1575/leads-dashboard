@@ -40,6 +40,8 @@ export interface Call {
   direction: Direction
   status: 'answered' | 'missed'
   startedAt: string
+  /** When the call ended and the call tracker listed it; `since` on /v1/calls filters by this. */
+  finishedAt: string
   durationSeconds: number
   /** Answered calls have a recording, fetched at /v1/recordings/<call id>. */
   hasRecording: boolean
@@ -182,7 +184,11 @@ export function createWorld(seed: number, now: Date): World {
   const companies: Array<Company> = []
   const numbers: Array<TrackingNumber> = []
   const people: Array<Person> = []
-  const plans: Array<{ person: Person; scenario: Scenario }> = []
+  const plans: Array<{
+    person: Person
+    scenario: Scenario
+    recent: boolean
+  }> = []
 
   const names = random.shuffle(businessNames).slice(0, 4)
   const codes = random.shuffle(areaCodes)
@@ -207,16 +213,19 @@ export function createWorld(seed: number, now: Date): World {
         number: fictionalNumber(areaCode),
       }
       people.push(person)
+      const planned = companyScenarios[i]
       plans.push({
         person,
-        scenario: companyScenarios[i] ?? random.pick(scenarios),
+        scenario: planned ?? random.pick(scenarios),
+        // One of each scenario plays out in the last 30 days, the window a client page shows.
+        recent: planned !== undefined,
       })
     }
   })
 
   const history = new Recorder(random, numbers)
-  for (const { person, scenario } of plans) {
-    playScenario(history, random, person, scenario, now)
+  for (const { person, scenario, recent } of plans) {
+    playScenario(history, random, person, scenario, now, recent)
   }
   const { calls, texts } = history.finish()
   return { companies, numbers, people, calls, texts }
@@ -255,6 +264,8 @@ export class Recorder {
     at: number,
   ): DraftCall {
     const number = this.numberFor(person)
+    const durationSeconds =
+      status === 'answered' ? this.random.int(30, 600) : this.random.int(0, 25)
     const draft: DraftCall = {
       companyId: person.companyId,
       trackingNumberId: number.id,
@@ -265,10 +276,8 @@ export class Recorder {
       direction,
       status,
       startedAt: new Date(at).toISOString(),
-      durationSeconds:
-        status === 'answered'
-          ? this.random.int(30, 600)
-          : this.random.int(0, 25),
+      finishedAt: new Date(at + durationSeconds * 1000).toISOString(),
+      durationSeconds,
       hasRecording: status === 'answered',
     }
     this.calls.push(draft)
@@ -319,9 +328,10 @@ function playScenario(
   person: Person,
   scenario: Scenario,
   now: Date,
+  recent: boolean,
 ): void {
-  // Start between 3 and 40 days ago; every scenario ends within 3 days of its start.
-  let at = now.getTime() - random.int(3 * day, 40 * day)
+  // Start between 3 and 40 days ago, or 3 and 27 for a recent one; every scenario ends within 3 days of its start.
+  let at = now.getTime() - random.int(3 * day, (recent ? 27 : 40) * day)
   const later = (min: number, max: number): number => {
     at += random.int(min, max)
     return at

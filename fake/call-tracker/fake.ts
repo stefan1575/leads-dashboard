@@ -136,18 +136,19 @@ export function createFake(options: FakeOptions): Fake {
     const person = pickPerson(true)
     const direction: Direction = random.chance(0.2) ? 'outbound' : 'inbound'
     const status = random.chance(0.6) ? 'answered' : 'missed'
-    const durationSeconds =
-      status === 'answered' ? random.int(30, 600) : random.int(0, 25)
-    // The call started earlier and has just finished.
-    const startedAt = clock().getTime() - durationSeconds * 1000
+    const finishedAt = clock().getTime()
     const recorder = new Recorder(random, world.numbers)
-    recorder.call(person, direction, status, startedAt)
+    recorder.call(person, direction, status, finishedAt)
     const [draft] = recorder.finish().calls
     if (draft === undefined) throw new Error('no call was made')
+    // The call started earlier and has just finished.
     const call: Call = {
       ...draft,
       id: callId(world.calls.length + 1),
-      durationSeconds,
+      startedAt: new Date(
+        finishedAt - draft.durationSeconds * 1000,
+      ).toISOString(),
+      finishedAt: new Date(finishedAt).toISOString(),
     }
     world.calls.push(call)
     await sendWebhook(call)
@@ -253,7 +254,15 @@ export function createFake(options: FakeOptions): Fake {
       send(
         response,
         200,
-        paged(after(forCompany(world.calls), (c) => c.startedAt)),
+        // By finish time, so a call in progress at the last poll is in the next one.
+        paged(
+          after(
+            [...forCompany(world.calls)].sort((a, b) =>
+              a.finishedAt.localeCompare(b.finishedAt),
+            ),
+            (c) => c.finishedAt,
+          ),
+        ),
       )
       return
     }
