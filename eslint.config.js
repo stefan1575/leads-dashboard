@@ -43,9 +43,101 @@ const http = {
 }
 const callTrackerModule = 'src/server/call-tracker/**'
 
+/**
+ * A pattern above as a regular expression on an import's name: `**` is any
+ * number of folders and `*` any part of one.
+ * @param {string} glob
+ */
+const globToRegex = (glob) =>
+  '^' +
+  glob
+    .split(/(\*\*\/|\/\*\*|\*)/)
+    .map((part) =>
+      part === '**/'
+        ? '(?:.*/)?'
+        : part === '/**'
+          ? '(?:/.*)?'
+          : part === '*'
+            ? '[^/]*'
+            : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'),
+    )
+    .join('') +
+  '$'
+
+/**
+ * `no-restricted-imports` sees only `import … from`, so this holds the same
+ * boundaries for `import()`. A name only known when the code runs can't be
+ * checked, so it is refused.
+ * @type {import('eslint').Rule.RuleModule}
+ */
+const importOnDemand = {
+  meta: {
+    type: 'problem',
+    schema: [
+      {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            regexes: { type: 'array', items: { type: 'string' } },
+            message: { type: 'string' },
+          },
+          required: ['regexes', 'message'],
+          additionalProperties: false,
+        },
+      },
+    ],
+  },
+  create(context) {
+    /** @type {unknown} */
+    const option = context.options[0]
+    // ESLint has checked the option against `schema` above.
+    const patterns =
+      /** @type {Array<{ regexes: string[], message: string }>} */ (
+        option ?? []
+      )
+    const tests = patterns.map(({ regexes, message }) => ({
+      matches: regexes.map((regex) => new RegExp(regex)),
+      message,
+    }))
+    return {
+      ImportExpression(node) {
+        const source = node.source
+        const name =
+          source.type === 'Literal' && typeof source.value === 'string'
+            ? source.value
+            : source.type === 'TemplateLiteral' &&
+                source.expressions.length === 0
+              ? (source.quasis[0]?.value.cooked ?? null)
+              : null
+        if (name === null) {
+          context.report({
+            node,
+            message:
+              'Import a module on demand by its name written out, so lint can check where it is.',
+          })
+          return
+        }
+        const broken = tests.find(({ matches }) =>
+          matches.some((match) => match.test(name)),
+        )
+        if (broken !== undefined)
+          context.report({ node, message: broken.message })
+      },
+    }
+  },
+}
+
 /** @param {Array<{ group: string[], message: string }>} patterns */
 const restrictImports = (patterns) => ({
   'no-restricted-imports': ['error', { patterns }],
+  'boundaries/import-on-demand': [
+    'error',
+    patterns.map(({ group, message }) => ({
+      regexes: group.map(globToRegex),
+      message,
+    })),
+  ],
 })
 
 const noFetch = {
@@ -82,6 +174,7 @@ export default [
   ...tanstackConfig,
   ...tseslint.configs.strictTypeChecked,
   {
+    plugins: { boundaries: { rules: { 'import-on-demand': importOnDemand } } },
     languageOptions: {
       parserOptions: { project: true, tsconfigRootDir: import.meta.dirname },
     },

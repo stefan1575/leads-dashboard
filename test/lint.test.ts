@@ -29,6 +29,7 @@ async function problems(
         'no-restricted-globals',
         'no-restricted-properties',
         'no-restricted-syntax',
+        'boundaries/import-on-demand',
       ].includes(m.ruleId ?? ''),
     )
     .map((m) => m.message)
@@ -68,6 +69,50 @@ describe('lint fails', () => {
       ).not.toEqual([])
     },
   )
+
+  test.each([
+    ['src/ui/example.tsx', '#/server/db/database'],
+    ['src/routes/example.tsx', '../server/db/schema'],
+    ['src/ui/example.tsx', 'drizzle-orm'],
+  ])(
+    'an import of the database on demand from the UI: %s imports %s',
+    async (file, from) => {
+      expect(
+        await problems(
+          file,
+          `export const load = () => import('${from}')
+`,
+        ),
+      ).not.toEqual([])
+    },
+  )
+
+  test.each([
+    ['src/domain/example.ts', '#/server/intake/poll'],
+    ['src/server/intake/example.ts', '../../../fake/call-tracker/fake.ts'],
+    ['src/server/intake/example.ts', 'node:http'],
+  ])(
+    'an import on demand that crosses a boundary: %s imports %s',
+    async (file, from) => {
+      expect(
+        await problems(
+          file,
+          `export const load = () => import('${from}')
+`,
+        ),
+      ).not.toEqual([])
+    },
+  )
+
+  test('an import on demand whose name can only be known when it runs, from the UI', async () => {
+    expect(
+      await problems(
+        'src/ui/example.tsx',
+        `export const load = (name: string) => import(name)
+`,
+      ),
+    ).not.toEqual([])
+  })
 
   test.each([
     [
@@ -121,6 +166,16 @@ describe('lint passes', () => {
       await problems(
         'src/routes/example.tsx',
         `import { listDeliveries } from '#/server/functions/deliveries'\nexport const y = listDeliveries\n`,
+      ),
+    ).toEqual([])
+  })
+
+  test('a screen importing a server function on demand', async () => {
+    expect(
+      await problems(
+        'src/routes/example.tsx',
+        `export const load = () => import('#/server/functions/deliveries')
+`,
       ),
     ).toEqual([])
   })
