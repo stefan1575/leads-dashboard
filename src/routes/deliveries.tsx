@@ -1,18 +1,27 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router'
+import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
 import { listDeliveries } from '#/server/functions/deliveries'
 import type { DeliveryRow } from '#/server/functions/deliveries'
 
+/** Which page: the deliveries stored before the one with this id, left out for the newest. */
+const beforeSearch = (search: Record<string, unknown>): { before?: number } =>
+  typeof search.before === 'number' && Number.isInteger(search.before)
+    ? { before: search.before }
+    : {}
+
 export const Route = createFileRoute('/deliveries')({
-  loader: () => listDeliveries(),
+  validateSearch: beforeSearch,
+  loaderDeps: ({ search }) => ({ before: search.before }),
+  loader: ({ deps }) => listDeliveries({ data: { before: deps.before } }),
   component: Deliveries,
 })
 
 const shownItems = 4
 
 function Deliveries() {
-  const deliveries = Route.useLoaderData()
+  const { deliveries, older } = Route.useLoaderData()
+  const { before } = Route.useSearch()
   const router = useRouter()
 
   // New deliveries arrive all the time; show them as they do.
@@ -25,6 +34,26 @@ function Deliveries() {
     }
   }, [router])
 
+  const pager =
+    before === undefined && older === null ? null : (
+      <nav aria-label="Pages of deliveries" className="flex gap-4 text-sm">
+        {before === undefined ? null : (
+          <Link to="/deliveries" search={{}} className="underline">
+            Newest
+          </Link>
+        )}
+        {older === null ? null : (
+          <Link
+            to="/deliveries"
+            search={{ before: older }}
+            className="underline"
+          >
+            Older
+          </Link>
+        )}
+      </nav>
+    )
+
   return (
     <div className="space-y-4">
       <div>
@@ -34,6 +63,7 @@ function Deliveries() {
           first.
         </p>
       </div>
+      {pager}
       {deliveries.length === 0 ? (
         <p className="text-sm text-neutral-600">Nothing has come in yet.</p>
       ) : (
@@ -54,6 +84,7 @@ function Deliveries() {
           </tbody>
         </table>
       )}
+      {pager}
     </div>
   )
 }

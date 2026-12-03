@@ -1,3 +1,5 @@
+import { desc, lt } from 'drizzle-orm'
+
 import { schema } from '#/server/db/database'
 import type { Database } from '#/server/db/database'
 
@@ -28,4 +30,34 @@ export async function keep(
     .returning()
   if (kept === undefined) throw new Error('the delivery was not stored')
   return kept
+}
+
+/** How many deliveries one page of the Deliveries page shows. */
+export const deliveriesPerPage = 200
+
+/** One page of stored deliveries, newest first. */
+export interface DeliveriesPage {
+  deliveries: Array<Delivery>
+  /** Where the next older page starts, given as its `before`; null when there are no older ones. */
+  older: number | null
+}
+
+/** The newest deliveries stored before the one with id `before`, or the newest of all when it is not given. */
+export async function deliveriesPage(
+  db: Database,
+  before?: number,
+  size: number = deliveriesPerPage,
+): Promise<DeliveriesPage> {
+  const rows = await db
+    .select()
+    .from(schema.deliveries)
+    .where(before === undefined ? undefined : lt(schema.deliveries.id, before))
+    .orderBy(desc(schema.deliveries.id))
+    .limit(size + 1)
+  const deliveries = rows.slice(0, size)
+  const last = deliveries.at(-1)
+  return {
+    deliveries,
+    older: rows.length > size && last !== undefined ? last.id : null,
+  }
 }

@@ -14,7 +14,11 @@ import { PGlite } from '@electric-sql/pglite'
 import { getApp } from '#/server/app'
 import { createCallTracker } from '#/server/call-tracker'
 import { openDatabase, schema } from '#/server/db/database'
-import { keep } from '#/server/intake/deliveries'
+import {
+  deliveriesPage,
+  deliveriesPerPage,
+  keep,
+} from '#/server/intake/deliveries'
 import { deriveMessages, rebuildMessages } from '#/server/intake/messages'
 import { pollOnce } from '#/server/intake/poll'
 import { receiveWebhook } from '#/server/intake/webhook'
@@ -327,6 +331,39 @@ describe('the intake', () => {
     const [kept] = await db.select().from(schema.deliveries)
     expect(kept?.accepted).toBe(true)
     expect(Array.from(kept?.body ?? [])).toEqual(Array.from(bytes))
+  })
+
+  test('an API answer kept before a page of newer webhooks is reached on the next older page', async () => {
+    const db = await freshDatabase()
+    const answer = await keep(db, {
+      channel: 'api',
+      request: 'GET /v1/calls?page=1',
+      httpStatus: 200,
+      signature: null,
+      body: '{"data":[]}',
+      accepted: true,
+    })
+    for (let i = 0; i < deliveriesPerPage + 1; i += 1)
+      await keep(db, {
+        channel: 'webhook',
+        request: 'POST /api/webhooks/call-tracker',
+        signature: null,
+        body: '{}',
+        accepted: false,
+        refusal: 'The signature does not match',
+      })
+
+    const newest = await deliveriesPage(db)
+    expect(newest.deliveries).toHaveLength(deliveriesPerPage)
+    expect(newest.deliveries.map((d) => d.id)).not.toContain(answer.id)
+    expect(newest.older).not.toBeNull()
+
+    const older = await deliveriesPage(db, newest.older ?? undefined)
+    expect(older.deliveries.map((d) => d.request)).toEqual([
+      'POST /api/webhooks/call-tracker',
+      'GET /v1/calls?page=1',
+    ])
+    expect(older.older).toBeNull()
   })
 
   test('the database refuses to change or delete a stored delivery', async () => {

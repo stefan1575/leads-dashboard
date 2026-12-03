@@ -1,8 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
-import { desc } from 'drizzle-orm'
+import { z } from 'zod'
 
 import { getApp } from '#/server/app'
-import { schema } from '#/server/db/database'
+import { deliveriesPage } from '#/server/intake/deliveries'
 import { describeDelivery } from '#/server/intake/describe'
 import type { DeliveryItem } from '#/server/intake/describe'
 
@@ -16,23 +16,26 @@ export interface DeliveryRow {
   items: Array<DeliveryItem>
 }
 
-/** What has come in from the call tracker, newest first. */
-export const listDeliveries = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<Array<DeliveryRow>> => {
-    const { db } = await getApp()
-    const rows = await db
-      .select()
-      .from(schema.deliveries)
-      .orderBy(desc(schema.deliveries.id))
-      .limit(200)
-    return rows.map((row) => ({
-      id: row.id,
-      receivedAt: row.receivedAt.toISOString(),
-      channel: row.channel,
-      request: row.request,
-      accepted: row.accepted,
-      refusal: row.refusal,
-      items: describeDelivery(row),
-    }))
-  },
-)
+/** One page of what has come in from the call tracker, newest first, and where the next older page starts. */
+export const listDeliveries = createServerFn({ method: 'GET' })
+  .validator(z.object({ before: z.number().int().optional() }))
+  .handler(
+    async ({
+      data,
+    }): Promise<{ deliveries: Array<DeliveryRow>; older: number | null }> => {
+      const { db } = await getApp()
+      const { deliveries, older } = await deliveriesPage(db, data.before)
+      return {
+        deliveries: deliveries.map((row) => ({
+          id: row.id,
+          receivedAt: row.receivedAt.toISOString(),
+          channel: row.channel,
+          request: row.request,
+          accepted: row.accepted,
+          refusal: row.refusal,
+          items: describeDelivery(row),
+        })),
+        older,
+      }
+    },
+  )
