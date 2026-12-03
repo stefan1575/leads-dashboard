@@ -46,7 +46,8 @@ test('staff add a client, link a call tracker company to it, and switch to it', 
   ).toContainText('Inactive')
   await page.screenshot({ path: test.info().outputPath('clients.png') })
 
-  // Link the first company the call tracker lists to it.
+  // Link the first company the call tracker lists to it; the Leads and
+  // Activity tests take others, so none of them unlinks another's.
   await page
     .getByRole('navigation', { name: 'Pages' })
     .getByRole('link', { name: 'Call tracker' })
@@ -54,7 +55,10 @@ test('staff add a client, link a call tracker company to it, and switch to it', 
   await expect(
     page.getByRole('heading', { name: 'Call tracker' }),
   ).toBeVisible()
-  const first = page.getByRole('row').nth(1)
+  const first = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: /^co_\d+$/ }) })
+    .first()
   const company = (await first.getByRole('cell').first().innerText()).trim()
   const companyId = (await first.getByRole('cell').nth(1).innerText()).trim()
 

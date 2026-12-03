@@ -8,6 +8,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import { isNew, leadState, personNumber } from '#/domain/lead'
 import { schema } from '#/server/db/database'
 import { messageRows } from '#/server/clients/clients'
+import type { ReachOut } from '#/domain/analytics'
 import type { LeadState } from '#/domain/lead'
 import type { MessageRow } from '#/server/clients/clients'
 import type { Database } from '#/server/db/database'
@@ -21,13 +22,13 @@ export interface LeadRow {
   /** The newest name the call tracker gave them, if any. */
   name: string | null
   state: LeadState
-  /** The Source of their first call or text. */
+  /** The Source of their first call or text to the client, else of the first with it. */
   source: string
   /** Their first call or text with the client, ISO 8601. */
   firstAt: string
   /** Their latest call or text with the client, ISO 8601. */
   latestAt: string
-  /** They first reached out in the period. */
+  /** Their first call or text to the client is in the period. */
   isNew: boolean
 }
 
@@ -94,18 +95,28 @@ async function makeLeads(
 }
 
 /**
- * A client's Leads: one per person who called or texted, or was called or
- * texted, since `since`, latest first. Their state and first contact count
- * every call and text with the client, not only those in the period.
+ * A client's Leads of the period: one per person who called or texted the
+ * client since `since`, latest first. Someone the client only called or texted
+ * since then is not one of them. Their state counts every call and text with
+ * the client, both ways and of any date, so a reply by the client is contact.
  */
 export async function leadsOf(
   db: Database,
   clientId: number,
   since: Date,
 ): Promise<Array<LeadRow>> {
-  const people = [...byPerson(await clientMessages(db, clientId))].filter(
-    ([, messages]) =>
-      (messages.at(-1)?.occurredAt.getTime() ?? 0) >= since.getTime(),
+  return leadsAmong(db, clientId, await clientMessages(db, clientId), since)
+}
+
+/** A client's Leads of the period, from its Messages, oldest first. */
+async function leadsAmong(
+  db: Database,
+  clientId: number,
+  all: ReadonlyArray<Message>,
+  since: Date,
+): Promise<Array<LeadRow>> {
+  const people = [...byPerson(all)].filter(([, messages]) =>
+    messages.some((message) => reachesOutSince(message, since)),
   )
   const ids = await makeLeads(
     db,
@@ -131,7 +142,7 @@ function leadRow(
   const latest = messages.at(-1)
   if (first === undefined || latest === undefined)
     throw new Error('a Lead without calls or texts')
-  const firstAt = first.occurredAt.toISOString()
+  const firstIn = messages.find((m) => m.direction === 'inbound')
   return {
     id,
     number,
@@ -140,10 +151,11 @@ function leadRow(
       null,
     ),
     state: leadState(messages.map(touch)),
-    source: first.source,
-    firstAt,
+    source: (firstIn ?? first).source,
+    firstAt: first.occurredAt.toISOString(),
     latestAt: latest.occurredAt.toISOString(),
-    isNew: isNew(firstAt, since),
+    isNew:
+      firstIn !== undefined && isNew(firstIn.occurredAt.toISOString(), since),
   }
 }
 
@@ -171,5 +183,40 @@ export async function conversationOf(
   return {
     lead: leadRow(lead.id, lead.number, theirs, since),
     messages: await messageRows(db, theirs),
+  }
+}
+
+/** Whether a person called or texted the client by it, at or after `since`. */
+const reachesOutSince = (message: Message, since: Date): boolean =>
+  message.direction === 'inbound' &&
+  message.occurredAt.getTime() >= since.getTime()
+
+/** A client's Leads of the period and its people reaching out since `chartFrom`, from one read of its Messages. */
+export interface LeadsAndReachOuts {
+  leads: Array<LeadRow>
+  reachOuts: Array<ReachOut>
+}
+
+/**
+ * A client's Leads of the period since `since`, as `leadsOf` lists them, and
+ * every time a person called or texted it since `chartFrom`, oldest first: who,
+ * by their number in one form, and when. Both come from one read, so they
+ * agree. The client's own calls and texts are not reaching out.
+ */
+export async function leadsAndReachOutsOf(
+  db: Database,
+  clientId: number,
+  since: Date,
+  chartFrom: Date,
+): Promise<LeadsAndReachOuts> {
+  const all = await clientMessages(db, clientId)
+  return {
+    leads: await leadsAmong(db, clientId, all, since),
+    reachOuts: all
+      .filter((message) => reachesOutSince(message, chartFrom))
+      .map((message) => ({
+        person: personNumber(message.contactNumber),
+        occurredAt: message.occurredAt.toISOString(),
+      })),
   }
 }

@@ -8,7 +8,11 @@ import { addClient, linkCompany } from '#/server/clients/clients'
 import { openDatabase, schema } from '#/server/db/database'
 import { keep } from '#/server/intake/deliveries'
 import { deriveMessages } from '#/server/intake/messages'
-import { conversationOf, leadsOf } from '#/server/leads/leads'
+import {
+  conversationOf,
+  leadsAndReachOutsOf,
+  leadsOf,
+} from '#/server/leads/leads'
 import type { Database } from '#/server/db/database'
 
 let migrated: Database
@@ -206,6 +210,87 @@ describe("a client's Leads", () => {
     expect(leads.find((l) => l.number === '+15125550142')?.isNew).toBe(false)
   })
 
+  test('someone the client only called or texted in the period is not one of them', async () => {
+    const { db, clientId } = await withAPerson()
+    await take(db, 'GET /v1/calls?since=y', [
+      call(
+        {
+          id: 'c-out',
+          companyId: 'co-1',
+          contactNumber: '+15125550188',
+          at: '2026-03-05T09:00:00.000Z',
+          direction: 'outbound',
+        },
+        'answered',
+      ),
+    ])
+    await take(db, 'GET /v1/texts?since=y', [
+      text({
+        id: 't-out',
+        companyId: 'co-1',
+        contactNumber: '+15125550166',
+        at: '2026-03-05T10:00:00.000Z',
+        direction: 'outbound',
+      }),
+    ])
+    const numbers = (await leadsOf(db, clientId, since)).map((l) => l.number)
+    expect(numbers).toEqual(['+15125550142', '+15125550199'])
+  })
+
+  test('someone who last reached out before the period is not one of them, though the client reached them in it', async () => {
+    const { db, clientId } = await withAPerson()
+    // +15125550177 last called in February; the client calls them back in the period.
+    await take(db, 'GET /v1/calls?since=y', [
+      call(
+        {
+          id: 'c-back',
+          companyId: 'co-1',
+          contactNumber: '+15125550177',
+          at: '2026-03-05T09:00:00.000Z',
+          direction: 'outbound',
+        },
+        'answered',
+      ),
+    ])
+    const numbers = (await leadsOf(db, clientId, since)).map((l) => l.number)
+    expect(numbers).not.toContain('+15125550177')
+  })
+
+  test('New and Source are from their first call or text to the client, not the client reaching them first', async () => {
+    const { db, clientId } = await withAPerson()
+    await take(db, 'GET /v1/calls?since=y', [
+      // The client called them before the period, from a number of its own.
+      call(
+        {
+          id: 'c-first',
+          companyId: 'co-1',
+          contactNumber: '+15125550155',
+          at: '2026-02-10T09:00:00.000Z',
+          direction: 'outbound',
+          source: 'Outbound Line',
+        },
+        'answered',
+      ),
+    ])
+    await take(db, 'GET /v1/texts?since=y', [
+      text({
+        id: 't-in',
+        companyId: 'co-1',
+        contactNumber: '+15125550155',
+        at: '2026-03-05T10:00:00.000Z',
+        direction: 'inbound',
+        source: 'Website',
+      }),
+    ])
+    const leads = await leadsOf(db, clientId, since)
+    expect(leads.find((l) => l.number === '+15125550155')).toMatchObject({
+      state: 'needs-follow-up',
+      source: 'Website',
+      firstAt: '2026-02-10T09:00:00.000Z',
+      isNew: true,
+    })
+  })
+
   test('the database refuses a second Lead for the same client and number', async () => {
     const { db, clientId } = await withAPerson()
     await leadsOf(db, clientId, since)
@@ -234,5 +319,25 @@ describe("a Lead's conversation", () => {
     const [avery] = await leadsOf(db, clientId, since)
     if (avery === undefined) throw new Error('no Lead')
     expect(await conversationOf(db, clientId + 1, avery.id, since)).toBeNull()
+  })
+})
+
+describe('people reaching out to a client', () => {
+  test('each call or text from a person, under their number in one form, not the client calling them', async () => {
+    const { db, clientId } = await withAPerson()
+    const read = await leadsAndReachOutsOf(
+      db,
+      clientId,
+      since,
+      new Date('2026-01-01T00:00:00.000Z'),
+    )
+    expect(read.leads).toEqual(await leadsOf(db, clientId, since))
+    expect(read.reachOuts).toEqual([
+      { person: '+15125550177', occurredAt: '2026-02-01T09:00:00.000Z' },
+      { person: '+15125550142', occurredAt: '2026-03-02T10:00:00.000Z' },
+      { person: '+15125550142', occurredAt: '2026-03-02T11:00:00.000Z' },
+      { person: '+15125550199', occurredAt: '2026-03-03T09:00:00.000Z' },
+      { person: '+15125550142', occurredAt: '2026-03-04T08:00:00.000Z' },
+    ])
   })
 })
