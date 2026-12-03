@@ -1,24 +1,50 @@
 import { Link } from '@tanstack/react-router'
 import { appName } from '#/app-name'
 import { signOutHere } from '#/server/functions/staff'
+import { Switcher } from '#/ui/switcher'
+import type { SwitcherClient } from '#/domain/client'
 import type { ReactNode } from 'react'
 
-const pages = [
+/** The agency's pages, in the sidebar when Agency is picked. */
+const agencyPages = [
+  { to: '/clients', label: 'Clients' },
+  { to: '/call-tracker', label: 'Call tracker' },
+  { to: '/unassigned', label: 'Unassigned' },
   { to: '/deliveries', label: 'Deliveries' },
   { to: '/staff', label: 'Staff' },
 ] as const
 
+/** A client's pages, in the sidebar when that client is picked. */
+const clientPages = [{ to: '/client/$clientId', label: 'Overview' }] as const
+
+const pageLink =
+  'block rounded px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100'
+const activePage = {
+  className: 'bg-neutral-100 font-medium text-neutral-900',
+}
+
 /**
- * Every screen: a header across the top, a sidebar of pages, and the page.
- * Signed out, only the page: the sign-in page.
+ * Every screen: a header with the switcher, a sidebar of the pages of what the
+ * switcher picked (Agency or one client), and the page. Signed out, only the
+ * page: the sign-in page.
  */
 export function Layout({
   staff,
+  clients,
+  clientId,
   children,
 }: {
   staff: { email: string } | null
+  /** The clients the switcher lists. */
+  clients: Array<SwitcherClient>
+  /** The client whose page is open; undefined on the agency's pages. */
+  clientId: number | undefined
   children: ReactNode
 }) {
+  const current =
+    clientId === undefined
+      ? null
+      : (clients.find((client) => client.id === clientId) ?? null)
   if (staff === null)
     return (
       <div className="min-h-screen bg-neutral-50 text-neutral-900">
@@ -28,9 +54,12 @@ export function Layout({
   return (
     <div className="flex min-h-screen flex-col bg-neutral-50 text-neutral-900">
       <header className="flex h-14 items-center justify-between border-b border-neutral-200 bg-white px-6">
-        <Link to="/" className="text-base font-semibold">
-          {appName}
-        </Link>
+        <div className="flex items-center gap-6">
+          <Link to="/" className="text-base font-semibold">
+            {appName}
+          </Link>
+          <Switcher clients={clients} current={current} />
+        </div>
         <div className="flex items-center gap-4 text-sm">
           <span className="text-neutral-600">{staff.email}</span>
           <button
@@ -51,20 +80,35 @@ export function Layout({
           aria-label="Pages"
           className="w-52 shrink-0 border-r border-neutral-200 bg-white p-3"
         >
+          <p className="truncate px-3 pb-2 text-xs uppercase text-neutral-500">
+            {current?.name ?? 'Agency'}
+          </p>
           <ul className="space-y-1">
-            {pages.map((page) => (
-              <li key={page.to}>
-                <Link
-                  to={page.to}
-                  className="block rounded px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100"
-                  activeProps={{
-                    className: 'bg-neutral-100 font-medium text-neutral-900',
-                  }}
-                >
-                  {page.label}
-                </Link>
-              </li>
-            ))}
+            {current === null
+              ? agencyPages.map((page) => (
+                  <li key={page.to}>
+                    <Link
+                      to={page.to}
+                      className={pageLink}
+                      activeProps={activePage}
+                    >
+                      {page.label}
+                    </Link>
+                  </li>
+                ))
+              : clientPages.map((page) => (
+                  <li key={page.to}>
+                    <Link
+                      to={page.to}
+                      params={{ clientId: String(current.id) }}
+                      className={pageLink}
+                      activeProps={activePage}
+                      activeOptions={{ exact: true }}
+                    >
+                      {page.label}
+                    </Link>
+                  </li>
+                ))}
           </ul>
         </nav>
         <main className="min-w-0 flex-1 p-8">{children}</main>

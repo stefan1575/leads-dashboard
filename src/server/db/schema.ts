@@ -12,7 +12,9 @@ import {
   serial,
   text,
   timestamp,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => 'bytea',
@@ -75,7 +77,10 @@ export const messages = pgTable(
       .references(() => deliveries.id),
     channel: text('channel', { enum: ['webhook', 'api'] }).notNull(),
   },
-  (t) => [index('messages_occurred_at').on(t.occurredAt)],
+  (t) => [
+    index('messages_occurred_at').on(t.occurredAt),
+    index('messages_company_id').on(t.companyId),
+  ],
 )
 
 /**
@@ -130,4 +135,38 @@ export const sessions = pgTable('sessions', {
     withTimezone: true,
     mode: 'date',
   }).notNull(),
+})
+
+/** The agency's clients. A client is never deleted: one the agency no longer serves is marked inactive. */
+export const clients = pgTable(
+  'clients',
+  {
+    id: serial('id').primaryKey(),
+    /** Trimmed, with single spaces; no two clients share a name, whatever the case. */
+    name: text('name').notNull(),
+    active: boolean('active').notNull().default(true),
+    addedAt: timestamp('added_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+    addedBy: integer('added_by').references(() => staff.id),
+  },
+  (t) => [uniqueIndex('clients_name_unique').on(sql`lower(${t.name})`)],
+)
+
+/**
+ * Which client each call tracker company belongs to. A company is linked to at
+ * most one client; a Message's client is its company's client, so a company
+ * with no row here has its Messages in Unassigned. Linking and unlinking
+ * change only this table, never a Message.
+ */
+export const companyLinks = pgTable('company_links', {
+  /** The call tracker's own id for the company. */
+  companyId: text('company_id').primaryKey(),
+  clientId: integer('client_id')
+    .notNull()
+    .references(() => clients.id),
+  linkedAt: timestamp('linked_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+  linkedBy: integer('linked_by').references(() => staff.id),
 })

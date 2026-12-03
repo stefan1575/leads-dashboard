@@ -1,0 +1,363 @@
+// The agency's clients, and which call tracker company is whose. A Message's
+// client is its company's client: Unassigned is the Messages whose company is
+// linked to no client, a query and not a copy. Linking and unlinking change
+// only `company_links`, never a Message, so nothing is lost either way.
+
+import { and, asc, count, desc, eq, isNull, ne, sql } from 'drizzle-orm'
+
+import { clientName } from '#/domain/client'
+import { companiesSchema } from '#/server/call-tracker'
+import { schema } from '#/server/db/database'
+import { bodyText } from '#/server/intake/deliveries'
+import type { SwitcherClient } from '#/domain/client'
+import type { Database } from '#/server/db/database'
+
+export type Change = { done: true } | { done: false; problem: string }
+
+const nameProblem = 'Give the client a name'
+const takenProblem = (name: string): string =>
+  `There is already a client called ${name}`
+
+/** Whether another client already has this name, whatever the case. */
+async function nameTaken(
+  db: Database,
+  name: string,
+  except: number | null,
+): Promise<boolean> {
+  const [taken] = await db
+    .select({ id: schema.clients.id })
+    .from(schema.clients)
+    .where(
+      and(
+        eq(sql`lower(${schema.clients.name})`, name.toLowerCase()),
+        except === null ? undefined : ne(schema.clients.id, except),
+      ),
+    )
+  return taken !== undefined
+}
+
+/** Whether an error is Postgres refusing a second row with the same unique value. */
+function isUniqueViolation(error: unknown): boolean {
+  for (let e: unknown = error; e instanceof Error; e = e.cause) {
+    if ('code' in e && e.code === '23505') return true
+  }
+  return false
+}
+
+/** Adds a client, active. */
+export async function addClient(
+  db: Database,
+  { name: typed, addedBy }: { name: string; addedBy: number | null },
+): Promise<{ done: true; id: number } | { done: false; problem: string }> {
+  const name = clientName(typed)
+  if (name === null) return { done: false, problem: nameProblem }
+  if (await nameTaken(db, name, null))
+    return { done: false, problem: takenProblem(name) }
+  try {
+    const [added] = await db
+      .insert(schema.clients)
+      .values({ name, addedBy })
+      .returning({ id: schema.clients.id })
+    if (added === undefined) throw new Error('the client was not added')
+    return { done: true, id: added.id }
+  } catch (error) {
+    if (isUniqueViolation(error))
+      return { done: false, problem: takenProblem(name) }
+    throw error
+  }
+}
+
+export async function renameClient(
+  db: Database,
+  id: number,
+  typed: string,
+): Promise<Change> {
+  const name = clientName(typed)
+  if (name === null) return { done: false, problem: nameProblem }
+  if (await nameTaken(db, name, id))
+    return { done: false, problem: takenProblem(name) }
+  try {
+    const renamed = await db
+      .update(schema.clients)
+      .set({ name })
+      .where(eq(schema.clients.id, id))
+      .returning({ id: schema.clients.id })
+    return renamed.length > 0
+      ? { done: true }
+      : { done: false, problem: 'There is no such client' }
+  } catch (error) {
+    if (isUniqueViolation(error))
+      return { done: false, problem: takenProblem(name) }
+    throw error
+  }
+}
+
+/** Marks a client active or inactive. Its companies stay linked, so its calls and texts stay its own. */
+export async function setClientActive(
+  db: Database,
+  id: number,
+  active: boolean,
+): Promise<void> {
+  await db
+    .update(schema.clients)
+    .set({ active })
+    .where(eq(schema.clients.id, id))
+}
+
+export interface ClientSummary extends SwitcherClient {
+  /** The names of its linked companies. */
+  companyNames: Array<string>
+  calls: number
+  texts: number
+}
+
+/** Each client, by name, with its linked companies and how many calls and texts are its own. */
+export async function listClients(db: Database): Promise<Array<ClientSummary>> {
+  const clients = await db
+    .select()
+    .from(schema.clients)
+    .orderBy(asc(schema.clients.name))
+  const links = await db.select().from(schema.companyLinks)
+  const names = await companyNames(db)
+  const tallies = await db
+    .select({
+      clientId: schema.companyLinks.clientId,
+      kind: schema.messages.kind,
+      n: count(),
+    })
+    .from(schema.messages)
+    .innerJoin(
+      schema.companyLinks,
+      eq(schema.companyLinks.companyId, schema.messages.companyId),
+    )
+    .groupBy(schema.companyLinks.clientId, schema.messages.kind)
+  const tally = (clientId: number, kind: 'call' | 'text'): number =>
+    tallies.find((t) => t.clientId === clientId && t.kind === kind)?.n ?? 0
+  return clients.map((client) => {
+    const linked = links.filter((link) => link.clientId === client.id)
+    return {
+      id: client.id,
+      name: client.name,
+      active: client.active,
+      companies: linked.length,
+      companyNames: linked
+        .map((link) => names.get(link.companyId) ?? link.companyId)
+        .slice()
+        .sort((a, b) => a.localeCompare(b)),
+      calls: tally(client.id, 'call'),
+      texts: tally(client.id, 'text'),
+    }
+  })
+}
+
+/** One client, or null when there is no such client. */
+export async function findClient(
+  db: Database,
+  id: number,
+): Promise<ClientSummary | null> {
+  return (await listClients(db)).find((client) => client.id === id) ?? null
+}
+
+/** The companies' names, from the newest list of companies the call tracker answered with. */
+async function companyNames(db: Database): Promise<Map<string, string>> {
+  const [newest] = await db
+    .select()
+    .from(schema.deliveries)
+    .where(
+      and(
+        eq(schema.deliveries.request, 'GET /v1/companies'),
+        eq(schema.deliveries.accepted, true),
+      ),
+    )
+    .orderBy(desc(schema.deliveries.id))
+    .limit(1)
+  const names = new Map<string, string>()
+  if (newest === undefined) return names
+  let json: unknown
+  try {
+    json = JSON.parse(bodyText(newest))
+  } catch {
+    return names
+  }
+  const parsed = companiesSchema.safeParse(json)
+  if (parsed.success) {
+    for (const company of parsed.data.data) names.set(company.id, company.name)
+  }
+  return names
+}
+
+export interface CompanyRow {
+  /** The call tracker's own id. */
+  id: string
+  /** The call tracker's name for it; its id when the call tracker hasn't listed it. */
+  name: string
+  client: { id: number; name: string } | null
+  calls: number
+  texts: number
+}
+
+/**
+ * Every call tracker company the app knows of: those the call tracker lists,
+ * and any a call or text came in from, by name.
+ */
+export async function listCompanies(db: Database): Promise<Array<CompanyRow>> {
+  const names = await companyNames(db)
+  const tallies = await db
+    .select({
+      companyId: schema.messages.companyId,
+      kind: schema.messages.kind,
+      n: count(),
+    })
+    .from(schema.messages)
+    .groupBy(schema.messages.companyId, schema.messages.kind)
+  const links = await db
+    .select({
+      companyId: schema.companyLinks.companyId,
+      clientId: schema.clients.id,
+      clientName: schema.clients.name,
+    })
+    .from(schema.companyLinks)
+    .innerJoin(
+      schema.clients,
+      eq(schema.clients.id, schema.companyLinks.clientId),
+    )
+  const ids = new Set([
+    ...names.keys(),
+    ...tallies.map((t) => t.companyId),
+    ...links.map((link) => link.companyId),
+  ])
+  const tally = (companyId: string, kind: 'call' | 'text'): number =>
+    tallies.find((t) => t.companyId === companyId && t.kind === kind)?.n ?? 0
+  return [...ids]
+    .map((id) => {
+      const link = links.find((l) => l.companyId === id)
+      return {
+        id,
+        name: names.get(id) ?? id,
+        client:
+          link === undefined
+            ? null
+            : { id: link.clientId, name: link.clientName },
+        calls: tally(id, 'call'),
+        texts: tally(id, 'text'),
+      }
+    })
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Links a company to a client, in place of any client it was linked to. */
+export async function linkCompany(
+  db: Database,
+  {
+    companyId,
+    clientId,
+    linkedBy,
+  }: { companyId: string; clientId: number; linkedBy: number | null },
+): Promise<void> {
+  const linkedAt = new Date()
+  await db
+    .insert(schema.companyLinks)
+    .values({ companyId, clientId, linkedBy, linkedAt })
+    .onConflictDoUpdate({
+      target: schema.companyLinks.companyId,
+      set: { clientId, linkedBy, linkedAt },
+    })
+}
+
+/** Unlinks a company: its calls and texts are in Unassigned again. */
+export async function unlinkCompany(
+  db: Database,
+  companyId: string,
+): Promise<void> {
+  await db
+    .delete(schema.companyLinks)
+    .where(eq(schema.companyLinks.companyId, companyId))
+}
+
+/** The clients for the switcher. */
+export async function switcherClients(
+  db: Database,
+): Promise<Array<SwitcherClient>> {
+  return db
+    .select({
+      id: schema.clients.id,
+      name: schema.clients.name,
+      active: schema.clients.active,
+      companies: count(schema.companyLinks.companyId),
+    })
+    .from(schema.clients)
+    .leftJoin(
+      schema.companyLinks,
+      eq(schema.companyLinks.clientId, schema.clients.id),
+    )
+    .groupBy(schema.clients.id)
+}
+
+export interface MessageRow {
+  id: string
+  kind: 'call' | 'text'
+  occurredAt: Date
+  direction: 'inbound' | 'outbound'
+  contactNumber: string
+  contactName: string | null
+  source: string
+  trackingNumber: string
+  status: 'answered' | 'missed' | null
+  durationSeconds: number | null
+  body: string | null
+  companyId: string
+  companyName: string
+}
+
+/** Whose Messages: one client's, or those whose company is linked to no client. */
+export type Owner = { clientId: number } | 'unassigned'
+
+/** The newest Messages of an owner, and how many it has in all. */
+export async function messagesOf(
+  db: Database,
+  owner: Owner,
+  limit: number,
+): Promise<{ total: number; messages: Array<MessageRow> }> {
+  const whose =
+    owner === 'unassigned'
+      ? isNull(schema.companyLinks.companyId)
+      : eq(schema.companyLinks.clientId, owner.clientId)
+  const [total] = await db
+    .select({ n: count() })
+    .from(schema.messages)
+    .leftJoin(
+      schema.companyLinks,
+      eq(schema.companyLinks.companyId, schema.messages.companyId),
+    )
+    .where(whose)
+  const rows = await db
+    .select({ message: schema.messages })
+    .from(schema.messages)
+    .leftJoin(
+      schema.companyLinks,
+      eq(schema.companyLinks.companyId, schema.messages.companyId),
+    )
+    .where(whose)
+    .orderBy(desc(schema.messages.occurredAt), asc(schema.messages.id))
+    .limit(limit)
+  const names = await companyNames(db)
+  return {
+    total: total?.n ?? 0,
+    messages: rows.map(({ message }) => ({
+      id: message.id,
+      kind: message.kind,
+      occurredAt: message.occurredAt,
+      direction: message.direction,
+      contactNumber: message.contactNumber,
+      contactName: message.contactName,
+      source: message.source,
+      trackingNumber: message.trackingNumber,
+      status: message.status,
+      durationSeconds: message.durationSeconds,
+      body: message.body,
+      companyId: message.companyId,
+      companyName: names.get(message.companyId) ?? message.companyId,
+    })),
+  }
+}

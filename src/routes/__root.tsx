@@ -3,10 +3,12 @@ import {
   Outlet,
   Scripts,
   createRootRoute,
+  useParams,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
+import { listSwitcherClients } from '#/server/functions/clients'
 import { whoIsSignedIn } from '#/server/functions/staff'
 import { Layout } from '#/ui/layout'
 import appCss from '../styles.css?url'
@@ -37,14 +39,23 @@ export const Route = createRootRoute({
   beforeLoad: async ({ location }) => ({
     staff: location.pathname === '/sign-in' ? null : await whoIsSignedIn(),
   }),
+  // The switcher's clients, read again whenever a page changes them.
+  loader: ({ context }) =>
+    context.staff === null ? [] : listSwitcherClients(),
   component: Root,
   shellComponent: RootDocument,
 })
 
 function Root() {
   const { staff } = Route.useRouteContext()
+  const clients = Route.useLoaderData()
+  const { clientId } = useParams({ strict: false })
   return (
-    <Layout staff={staff}>
+    <Layout
+      staff={staff}
+      clients={clients}
+      clientId={clientId === undefined ? undefined : Number(clientId)}
+    >
       <Outlet />
     </Layout>
   )

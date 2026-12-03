@@ -284,7 +284,8 @@ export default [
         },
       ],
       'pnpm/json-enforce-catalog': 'off',
-      // TanStack Router sends a request elsewhere by throwing its `redirect()`.
+      // TanStack Router sends a request elsewhere by throwing its `redirect()`,
+      // and shows a page's not-found screen by throwing its `notFound()`.
       '@typescript-eslint/only-throw-error': [
         'error',
         {
@@ -292,7 +293,7 @@ export default [
             {
               from: 'package',
               package: '@tanstack/router-core',
-              name: 'Redirect',
+              name: ['Redirect', 'NotFoundError'],
             },
           ],
         },
