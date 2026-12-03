@@ -13,7 +13,8 @@
     "fake": "node fake/call-tracker/main.ts",
     "proof": "node tools/proof.mjs",
     "app": "vite dev --port 3000",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "add-staff": "node tools/add-staff.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

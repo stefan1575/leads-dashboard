@@ -88,3 +88,46 @@ export const recordings = pgTable('recordings', {
     .notNull()
     .references(() => deliveries.id),
 })
+
+/** The agency's staff: the only people who can get in. A removed person is kept, with when. */
+export const staff = pgTable('staff', {
+  id: serial('id').primaryKey(),
+  /** In one form: trimmed and in lower case. */
+  email: text('email').notNull().unique(),
+  addedAt: timestamp('added_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+  /** Who added them; null for one added by the `add-staff` command. */
+  addedBy: integer('added_by'),
+  removedAt: timestamp('removed_at', { withTimezone: true, mode: 'date' }),
+})
+
+/** One-time sign-in links. Only a hash of each link's secret is kept. */
+export const signInLinks = pgTable('sign_in_links', {
+  tokenHash: text('token_hash').primaryKey(),
+  staffId: integer('staff_id')
+    .notNull()
+    .references(() => staff.id),
+  madeAt: timestamp('made_at', { withTimezone: true, mode: 'date' }).notNull(),
+  expiresAt: timestamp('expires_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true, mode: 'date' }),
+})
+
+/** Who is signed in where. Only a hash of each sign-in's secret is kept. */
+export const sessions = pgTable('sessions', {
+  tokenHash: text('token_hash').primaryKey(),
+  staffId: integer('staff_id')
+    .notNull()
+    .references(() => staff.id),
+  signedInAt: timestamp('signed_in_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull(),
+  expiresAt: timestamp('expires_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull(),
+})

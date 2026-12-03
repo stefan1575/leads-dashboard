@@ -1,12 +1,6 @@
-import { createHash } from 'node:crypto'
-
 import { defineConfig } from '@playwright/test'
 
-// Ports of this checkout's own, so two checkouts can run the browser tests at once.
-const port =
-  20000 +
-  (createHash('sha256').update(process.cwd()).digest().readUInt16BE(0) % 20000)
-const fakePort = port + 1
+import { e2eDir, fakePort, firstStaff, port } from './e2e/where'
 
 export default defineConfig({
   testDir: 'e2e',
@@ -25,11 +19,15 @@ export default defineConfig({
       },
     },
     {
-      command: `npx vite dev --port ${String(port)} --strictPort`,
-      url: `http://localhost:${String(port)}`,
+      // A fresh database in a folder, not in memory: `npm run add-staff`
+      // writes the first staff members into it before the app opens it.
+      command: 'node tools/e2e-app.mjs',
+      url: `http://localhost:${String(port)}/sign-in`,
       reuseExistingServer: false,
       env: {
-        DATA_DIR: 'memory',
+        E2E_DIR: e2eDir,
+        E2E_STAFF: firstStaff.join(','),
+        PORT: String(port),
         CALL_TRACKER_URL: `http://localhost:${String(fakePort)}`,
       },
     },

@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DeliveriesRouteImport } from './routes/deliveries'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as StaffRouteImport } from './routes/staff'
 import { Route as ApiWebhooksCallTrackerRouteImport } from './routes/api/webhooks/call-tracker'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +25,16 @@ const DeliveriesRoute = DeliveriesRouteImport.update({
   path: '/deliveries',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffRoute = StaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksCallTrackerRoute = ApiWebhooksCallTrackerRouteImport.update({
   id: '/api/webhooks/call-tracker',
   path: '/api/webhooks/call-tracker',
@@ -32,30 +44,45 @@ const ApiWebhooksCallTrackerRoute = ApiWebhooksCallTrackerRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/deliveries': typeof DeliveriesRoute
+  '/sign-in': typeof SignInRoute
+  '/staff': typeof StaffRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/deliveries': typeof DeliveriesRoute
+  '/sign-in': typeof SignInRoute
+  '/staff': typeof StaffRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/deliveries': typeof DeliveriesRoute
+  '/sign-in': typeof SignInRoute
+  '/staff': typeof StaffRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/deliveries' | '/api/webhooks/call-tracker'
+  fullPaths:
+    '/' | '/deliveries' | '/sign-in' | '/staff' | '/api/webhooks/call-tracker'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/deliveries' | '/api/webhooks/call-tracker'
-  id: '__root__' | '/' | '/deliveries' | '/api/webhooks/call-tracker'
+  to: '/' | '/deliveries' | '/sign-in' | '/staff' | '/api/webhooks/call-tracker'
+  id:
+    | '__root__'
+    | '/'
+    | '/deliveries'
+    | '/sign-in'
+    | '/staff'
+    | '/api/webhooks/call-tracker'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DeliveriesRoute: typeof DeliveriesRoute
+  SignInRoute: typeof SignInRoute
+  StaffRoute: typeof StaffRoute
   ApiWebhooksCallTrackerRoute: typeof ApiWebhooksCallTrackerRoute
 }
 
@@ -75,6 +102,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DeliveriesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff': {
+      id: '/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/call-tracker': {
       id: '/api/webhooks/call-tracker'
       path: '/api/webhooks/call-tracker'
@@ -88,6 +129,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DeliveriesRoute: DeliveriesRoute,
+  SignInRoute: SignInRoute,
+  StaffRoute: StaffRoute,
   ApiWebhooksCallTrackerRoute: ApiWebhooksCallTrackerRoute,
 }
 export const routeTree = rootRouteImport
@@ -95,10 +138,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

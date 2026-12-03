@@ -284,6 +284,19 @@ export default [
         },
       ],
       'pnpm/json-enforce-catalog': 'off',
+      // TanStack Router sends a request elsewhere by throwing its `redirect()`.
+      '@typescript-eslint/only-throw-error': [
+        'error',
+        {
+          allow: [
+            {
+              from: 'package',
+              package: '@tanstack/router-core',
+              name: 'Redirect',
+            },
+          ],
+        },
+      ],
     },
   },
   {

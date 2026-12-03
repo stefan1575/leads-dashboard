@@ -1,9 +1,13 @@
 import { expect, test } from '@playwright/test'
 
+import { signInWith } from './sign-in'
+import { firstLink } from './where'
+
 test('the Deliveries page lists made-up calls and texts as they come in', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
+  await signInWith(page, firstLink('deliveries@example.test'))
   await page.goto('/deliveries')
   await expect(page.getByRole('heading', { name: 'Deliveries' })).toBeVisible()
 

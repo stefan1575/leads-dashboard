@@ -1,7 +1,13 @@
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+} from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
 
+import { whoIsSignedIn } from '#/server/functions/staff'
 import { Layout } from '#/ui/layout'
 import appCss from '../styles.css?url'
 
@@ -26,8 +32,23 @@ export const Route = createRootRoute({
       },
     ],
   }),
+  // Every page but the sign-in page asks who is signed in, through the guard,
+  // so a person signed out meanwhile is sent to sign in.
+  beforeLoad: async ({ location }) => ({
+    staff: location.pathname === '/sign-in' ? null : await whoIsSignedIn(),
+  }),
+  component: Root,
   shellComponent: RootDocument,
 })
+
+function Root() {
+  const { staff } = Route.useRouteContext()
+  return (
+    <Layout staff={staff}>
+      <Outlet />
+    </Layout>
+  )
+}
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
@@ -36,7 +57,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <Layout>{children}</Layout>
+        {children}
         <TanStackDevtools
           config={{
             position: 'bottom-right',
