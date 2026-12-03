@@ -8,7 +8,7 @@ import { addClient, linkCompany } from '#/server/clients/clients'
 import { openDatabase, schema } from '#/server/db/database'
 import { keep } from '#/server/intake/deliveries'
 import { deriveMessages } from '#/server/intake/messages'
-import { conversationOf, leadsOf } from '#/server/leads/leads'
+import { conversationOf, leadsOf, reachOutsOf } from '#/server/leads/leads'
 import type { Database } from '#/server/db/database'
 
 let migrated: Database
@@ -234,5 +234,17 @@ describe("a Lead's conversation", () => {
     const [avery] = await leadsOf(db, clientId, since)
     if (avery === undefined) throw new Error('no Lead')
     expect(await conversationOf(db, clientId + 1, avery.id, since)).toBeNull()
+  })
+})
+
+describe('people reaching out to a client', () => {
+  test('each call or text from a person, under their number in one form, not the client calling them', async () => {
+    const { db, clientId } = await withAPerson()
+    expect(await reachOutsOf(db, clientId, since)).toEqual([
+      { person: '+15125550142', occurredAt: '2026-03-02T10:00:00.000Z' },
+      { person: '+15125550142', occurredAt: '2026-03-02T11:00:00.000Z' },
+      { person: '+15125550199', occurredAt: '2026-03-03T09:00:00.000Z' },
+      { person: '+15125550142', occurredAt: '2026-03-04T08:00:00.000Z' },
+    ])
   })
 })

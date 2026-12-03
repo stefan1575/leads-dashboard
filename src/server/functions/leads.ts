@@ -3,9 +3,16 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { getApp } from '#/server/app'
-import { conversationOf, leadsOf } from '#/server/leads/leads'
+import { conversationOf, leadsOf, reachOutsOf } from '#/server/leads/leads'
+import {
+  bySource,
+  chartStart,
+  peopleByWeek,
+  periodSummary,
+} from '#/domain/analytics'
 import { pageSize, periodStart } from '#/domain/client'
 import { leadTabs, tabCounts } from '#/domain/lead'
+import type { PeriodSummary, SourceRow, Week } from '#/domain/analytics'
 import type { LeadTab } from '#/domain/lead'
 import type { LeadRow } from '#/server/leads/leads'
 import type { MessageItem } from '#/server/functions/clients'
@@ -70,5 +77,29 @@ export const getLeadConversation = createServerFn({ method: 'GET' })
         ...message,
         occurredAt: message.occurredAt.toISOString(),
       })),
+    }
+  })
+
+/** A client's analytics: how the period went, people who reached out by week, and people by Source. */
+export interface Analytics {
+  summary: PeriodSummary
+  weeks: Array<Week>
+  sources: Array<SourceRow>
+}
+
+/**
+ * A client's analytics. The counts by state are worked out from the same Leads
+ * by the same function as the Leads tabs, so they are always the tabs' counts.
+ */
+export const getClientAnalytics = createServerFn({ method: 'GET' })
+  .validator(z.object({ id: z.number().int() }))
+  .handler(async ({ data }): Promise<Analytics> => {
+    const { db } = await getApp()
+    const now = new Date()
+    const leads = await leadsOf(db, data.id, periodStart(now))
+    return {
+      summary: periodSummary(leads),
+      weeks: peopleByWeek(await reachOutsOf(db, data.id, chartStart(now)), now),
+      sources: bySource(leads),
     }
   })

@@ -1,8 +1,9 @@
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 
-import { listClientLeads } from '#/server/functions/leads'
+import { getClientAnalytics, listClientLeads } from '#/server/functions/leads'
 import { pageNumber } from '#/domain/client'
 import { leadTab, tabSearch } from '#/domain/lead'
+import { AnalyticsView } from '#/ui/analytics'
 import { LeadsList, tabLook } from '#/ui/leads'
 import type { LeadState } from '#/domain/lead'
 
@@ -23,16 +24,20 @@ export const Route = createFileRoute('/client/$clientId/')({
     tab: leadTab(search.tab),
     page: pageNumber(search.page),
   }),
-  loader: ({ params, deps }) =>
-    listClientLeads({
-      data: { id: Number(params.clientId), tab: deps.tab, page: deps.page },
-    }),
+  loader: async ({ params, deps }) => {
+    const id = Number(params.clientId)
+    const [list, analytics] = await Promise.all([
+      listClientLeads({ data: { id, tab: deps.tab, page: deps.page } }),
+      getClientAnalytics({ data: { id } }),
+    ])
+    return { list, analytics }
+  },
   component: LeadsPage,
 })
 
 function LeadsPage() {
   const summary = client.useLoaderData()
-  const list = Route.useLoaderData()
+  const { list, analytics } = Route.useLoaderData()
   const clientId = String(summary.id)
   const tab = tabSearch(list.tab)
   return (
@@ -44,6 +49,7 @@ function LeadsPage() {
           row per person, latest first. Pick one to see their conversation.
         </p>
       </div>
+      <AnalyticsView analytics={analytics} />
       <LeadsList
         list={list}
         tabLink={(to, label) => (

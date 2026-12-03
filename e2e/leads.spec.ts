@@ -15,6 +15,18 @@ async function tabCount(page: Page, name: string): Promise<number> {
   return Number(label.replace(/\D/g, ''))
 }
 
+/** A number at the top of the Leads page, in the analytics of the last 30 days. */
+async function statCount(page: Page, label: string): Promise<number> {
+  const value = page
+    .getByRole('region', { name: 'Last 30 days' })
+    .locator('div', {
+      has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }),
+    })
+    .locator('dd > span')
+    .first()
+  return Number(await value.innerText())
+}
+
 test("staff open a client's Leads, switch tabs and open a Lead's conversation", async ({
   page,
   request,
@@ -34,6 +46,24 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
       timeout: 5000,
     })
   }).toPass({ timeout: 60_000 })
+
+  // With no company yet, nobody is in its analytics: zeros and empty charts.
+  await page.getByRole('link', { name: client }).click()
+  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible()
+  for (const label of ['Reached out', ...tabs])
+    expect(await statCount(page, label)).toBe(0)
+  await expect(
+    page.getByText('Nobody reached out in the last 26 weeks.'),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'People by Source' })
+      .getByText('Nobody called or texted in the last 30 days.'),
+  ).toBeVisible()
+  await page.screenshot({
+    path: test.info().outputPath('analytics-empty.png'),
+  })
+
   const rows = page
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: /^co_\d+$/ }) })
@@ -76,6 +106,31 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
   const numbers = await leadRows.getByRole('link').allInnerTexts()
   expect(new Set(numbers).size).toBe(numbers.length)
   await expect(page.getByText('New', { exact: true }).first()).toBeVisible()
+
+  // The analytics at the top: the same numbers as the tabs.
+  expect(await statCount(page, 'Reached out')).toBe(all)
+  for (const [index, name] of tabs.entries())
+    expect(await statCount(page, name)).toBe(counts[index])
+  const weeks = page
+    .getByRole('region', { name: 'People who reached out by week' })
+    .getByRole('listitem')
+  await expect(weeks).toHaveCount(26)
+  const sources = page
+    .getByRole('region', { name: 'People by Source' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell') })
+  const bySource = await sources.evaluateAll((found) =>
+    found.map((tr) =>
+      [...tr.querySelectorAll('td')]
+        .slice(1)
+        .map((td) => Number(td.textContent)),
+    ),
+  )
+  expect(bySource.reduce((sum, [people = 0]) => sum + people, 0)).toBe(all)
+  expect(bySource.reduce((sum, [, never = 0]) => sum + never, 0)).toBe(
+    counts[0],
+  )
+  await page.screenshot({ path: test.info().outputPath('analytics.png') })
   await page.screenshot({
     path: test.info().outputPath('leads.png'),
     fullPage: true,

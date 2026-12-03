@@ -8,6 +8,7 @@ import { and, asc, eq } from 'drizzle-orm'
 import { isNew, leadState, personNumber } from '#/domain/lead'
 import { schema } from '#/server/db/database'
 import { messageRows } from '#/server/clients/clients'
+import type { ReachOut } from '#/domain/analytics'
 import type { LeadState } from '#/domain/lead'
 import type { MessageRow } from '#/server/clients/clients'
 import type { Database } from '#/server/db/database'
@@ -172,4 +173,26 @@ export async function conversationOf(
     lead: leadRow(lead.id, lead.number, theirs, since),
     messages: await messageRows(db, theirs),
   }
+}
+
+/**
+ * Every time a person called or texted a client since `since`, oldest first:
+ * who, by their number in one form, and when. The client's own calls and
+ * texts to them are not reaching out.
+ */
+export async function reachOutsOf(
+  db: Database,
+  clientId: number,
+  since: Date,
+): Promise<Array<ReachOut>> {
+  return (await clientMessages(db, clientId))
+    .filter(
+      (message) =>
+        message.direction === 'inbound' &&
+        message.occurredAt.getTime() >= since.getTime(),
+    )
+    .map((message) => ({
+      person: personNumber(message.contactNumber),
+      occurredAt: message.occurredAt.toISOString(),
+    }))
 }
