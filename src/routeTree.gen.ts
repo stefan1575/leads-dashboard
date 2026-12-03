@@ -21,6 +21,8 @@ import { Route as ApiRecordingsCallIdRouteImport } from './routes/api/recordings
 import { Route as ApiWebhooksCallTrackerRouteImport } from './routes/api/webhooks/call-tracker'
 import { Route as ClientClientIdIndexRouteImport } from './routes/client/$clientId/index'
 import { Route as ClientClientIdActivityRouteImport } from './routes/client/$clientId/activity'
+import { Route as ClientClientIdOverviewRouteImport } from './routes/client/$clientId/overview'
+import { Route as ClientClientIdLeadLeadIdRouteImport } from './routes/client/$clientId/lead/$leadId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -82,6 +84,17 @@ const ClientClientIdActivityRoute = ClientClientIdActivityRouteImport.update({
   path: '/activity',
   getParentRoute: () => ClientClientIdRouteRoute,
 } as any)
+const ClientClientIdOverviewRoute = ClientClientIdOverviewRouteImport.update({
+  id: '/overview',
+  path: '/overview',
+  getParentRoute: () => ClientClientIdRouteRoute,
+} as any)
+const ClientClientIdLeadLeadIdRoute =
+  ClientClientIdLeadLeadIdRouteImport.update({
+    id: '/lead/$leadId',
+    path: '/lead/$leadId',
+    getParentRoute: () => ClientClientIdRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -95,7 +108,9 @@ export interface FileRoutesByFullPath {
   '/api/recordings/$callId': typeof ApiRecordingsCallIdRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
   '/client/$clientId/activity': typeof ClientClientIdActivityRoute
+  '/client/$clientId/overview': typeof ClientClientIdOverviewRoute
   '/client/$clientId/': typeof ClientClientIdIndexRoute
+  '/client/$clientId/lead/$leadId': typeof ClientClientIdLeadLeadIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -108,7 +123,9 @@ export interface FileRoutesByTo {
   '/api/recordings/$callId': typeof ApiRecordingsCallIdRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
   '/client/$clientId/activity': typeof ClientClientIdActivityRoute
+  '/client/$clientId/overview': typeof ClientClientIdOverviewRoute
   '/client/$clientId': typeof ClientClientIdIndexRoute
+  '/client/$clientId/lead/$leadId': typeof ClientClientIdLeadLeadIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -123,7 +140,9 @@ export interface FileRoutesById {
   '/api/recordings/$callId': typeof ApiRecordingsCallIdRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
   '/client/$clientId/activity': typeof ClientClientIdActivityRoute
+  '/client/$clientId/overview': typeof ClientClientIdOverviewRoute
   '/client/$clientId/': typeof ClientClientIdIndexRoute
+  '/client/$clientId/lead/$leadId': typeof ClientClientIdLeadLeadIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -139,7 +158,9 @@ export interface FileRouteTypes {
     | '/api/recordings/$callId'
     | '/api/webhooks/call-tracker'
     | '/client/$clientId/activity'
+    | '/client/$clientId/overview'
     | '/client/$clientId/'
+    | '/client/$clientId/lead/$leadId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -152,7 +173,9 @@ export interface FileRouteTypes {
     | '/api/recordings/$callId'
     | '/api/webhooks/call-tracker'
     | '/client/$clientId/activity'
+    | '/client/$clientId/overview'
     | '/client/$clientId'
+    | '/client/$clientId/lead/$leadId'
   id:
     | '__root__'
     | '/'
@@ -166,7 +189,9 @@ export interface FileRouteTypes {
     | '/api/recordings/$callId'
     | '/api/webhooks/call-tracker'
     | '/client/$clientId/activity'
+    | '/client/$clientId/overview'
     | '/client/$clientId/'
+    | '/client/$clientId/lead/$leadId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -268,17 +293,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientClientIdActivityRouteImport
       parentRoute: typeof ClientClientIdRouteRoute
     }
+    '/client/$clientId/overview': {
+      id: '/client/$clientId/overview'
+      path: '/overview'
+      fullPath: '/client/$clientId/overview'
+      preLoaderRoute: typeof ClientClientIdOverviewRouteImport
+      parentRoute: typeof ClientClientIdRouteRoute
+    }
+    '/client/$clientId/lead/$leadId': {
+      id: '/client/$clientId/lead/$leadId'
+      path: '/lead/$leadId'
+      fullPath: '/client/$clientId/lead/$leadId'
+      preLoaderRoute: typeof ClientClientIdLeadLeadIdRouteImport
+      parentRoute: typeof ClientClientIdRouteRoute
+    }
   }
 }
 
 interface ClientClientIdRouteRouteChildren {
   ClientClientIdActivityRoute: typeof ClientClientIdActivityRoute
+  ClientClientIdOverviewRoute: typeof ClientClientIdOverviewRoute
   ClientClientIdIndexRoute: typeof ClientClientIdIndexRoute
+  ClientClientIdLeadLeadIdRoute: typeof ClientClientIdLeadLeadIdRoute
 }
 
 const ClientClientIdRouteRouteChildren: ClientClientIdRouteRouteChildren = {
   ClientClientIdActivityRoute: ClientClientIdActivityRoute,
+  ClientClientIdOverviewRoute: ClientClientIdOverviewRoute,
   ClientClientIdIndexRoute: ClientClientIdIndexRoute,
+  ClientClientIdLeadLeadIdRoute: ClientClientIdLeadLeadIdRoute,
 }
 
 const ClientClientIdRouteRouteWithChildren =

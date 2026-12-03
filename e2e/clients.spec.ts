@@ -126,14 +126,16 @@ test('staff add a client, link a call tracker company to it, and switch to it', 
   })
   await switcher.getByLabel('Find a client').press('Enter')
 
-  // The client's pages: its own calls and texts, from the linked company.
-  await expect(page.getByRole('heading', { name: client })).toBeVisible()
+  // The client opens on its Leads; its Overview lists its own calls and texts, from the linked company.
+  await expect(page.getByRole('heading', { name: 'Leads' })).toBeVisible()
   await expect(
     page.getByRole('button', { name: `Switch from ${client}` }),
   ).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Pages' })).toContainText(
-    'Overview',
-  )
+  await page
+    .getByRole('navigation', { name: 'Pages' })
+    .getByRole('link', { name: 'Overview' })
+    .click()
+  await expect(page.getByRole('heading', { name: client })).toBeVisible()
   await expect(page.getByText(`come from ${company}`)).toBeVisible()
   await expect(page.getByRole('table').getByRole('row').nth(1)).toBeVisible()
   await expect(page.getByText(calls.linked, { exact: true })).toBeVisible()

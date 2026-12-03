@@ -107,3 +107,7 @@ export function tabCounts(
 /** Whether a Lead is New: the person first reached out within the period. */
 export const isNew = (firstAt: string, periodStart: Date): boolean =>
   new Date(firstAt).getTime() >= periodStart.getTime()
+
+/** A tab in a page's address: left out for All. */
+export const tabSearch = (tab: LeadTab): { tab?: LeadState } =>
+  tab === 'all' ? {} : { tab }

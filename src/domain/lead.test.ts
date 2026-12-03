@@ -68,9 +68,9 @@ describe('a Lead is Reached', () => {
   })
 
   it('when every call after contact was answered too', () => {
-    expect(
-      leadState([answeredCall(1), answeredCall(2), answeredCall(3)]),
-    ).toBe('reached')
+    expect(leadState([answeredCall(1), answeredCall(2), answeredCall(3)])).toBe(
+      'reached',
+    )
   })
 
   it('when what they sent after contact was answered in turn', () => {
@@ -82,9 +82,7 @@ describe('a Lead is Reached', () => {
 
 describe('a Lead Needs follow-up', () => {
   it('after contact, then a later unanswered call', () => {
-    expect(leadState([answeredCall(1), missedCall(30)])).toBe(
-      'needs-follow-up',
-    )
+    expect(leadState([answeredCall(1), missedCall(30)])).toBe('needs-follow-up')
   })
 
   it('after contact by text, then a later text from them with no reply', () => {
@@ -94,9 +92,7 @@ describe('a Lead Needs follow-up', () => {
   })
 
   it('whatever order their calls and texts are given in', () => {
-    expect(leadState([missedCall(30), answeredCall(1)])).toBe(
-      'needs-follow-up',
-    )
+    expect(leadState([missedCall(30), answeredCall(1)])).toBe('needs-follow-up')
   })
 
   it('when the client only tried calling back since, and missed them', () => {

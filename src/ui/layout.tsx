@@ -16,8 +16,9 @@ const agencyPages = [
 
 /** A client's pages, in the sidebar when that client is picked. */
 const clientPages = [
-  { to: '/client/$clientId', label: 'Overview' },
+  { to: '/client/$clientId', label: 'Leads' },
   { to: '/client/$clientId/activity', label: 'Activity' },
+  { to: '/client/$clientId/overview', label: 'Overview' },
 ] as const
 
 const pageLink =
@@ -106,7 +107,7 @@ export function Layout({
                       params={{ clientId: String(current.id) }}
                       className={pageLink}
                       activeProps={activePage}
-                      activeOptions={{ exact: true }}
+                      activeOptions={{ exact: true, includeSearch: false }}
                     >
                       {page.label}
                     </Link>
