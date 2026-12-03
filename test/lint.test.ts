@@ -3,7 +3,7 @@
 
 import { ESLint } from 'eslint'
 import tseslint from 'typescript-eslint'
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 
 const eslint = new ESLint({
   // The boundary rules need no type information, so files that don't exist can be linted.
@@ -16,6 +16,11 @@ const eslint = new ESLint({
     },
   ],
 })
+
+// Loading the lint config and its plugins is done once, before the tests.
+beforeAll(async () => {
+  await eslint.calculateConfigForFile('src/domain/example.ts')
+}, 30_000)
 
 async function problems(
   filePath: string,

@@ -3,8 +3,10 @@
 
 import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/pglite'
+import { PGlite } from '@electric-sql/pglite'
 
 import { createCallTracker } from '#/server/call-tracker'
 import { openDatabase, schema } from '#/server/db/database'
@@ -21,6 +23,20 @@ import type { Database } from '#/server/db/database'
 
 const secret = 'test-secret'
 const apiKey = 'test-key'
+
+// Starting Postgres and bringing it up to date takes most of a test's time, so
+// it is done once, and each test gets a copy of that empty, migrated database.
+let migrated: Database
+beforeAll(async () => {
+  migrated = await openDatabase('memory')
+}, 30_000)
+
+/** A fresh, empty database in memory, its tables up to date. */
+async function freshDatabase(): Promise<Database> {
+  const client = await migrated.$client.clone()
+  if (!(client instanceof PGlite)) throw new Error('a copy of PGlite is PGlite')
+  return drizzle({ client, schema })
+}
 
 const servers: Array<Server> = []
 afterEach(async () => {
@@ -52,7 +68,7 @@ async function start(): Promise<{
   fake: Fake
   poll: () => Promise<void>
 }> {
-  const db = await openDatabase('memory')
+  const db = await freshDatabase()
   const webhookUrl = await listen(
     createServer((request, response) => {
       void (async () => {
@@ -144,7 +160,7 @@ describe('the intake', () => {
   })
 
   test('a call taken in by webhook and by API at the same moment is one Message, shown as the API describes it', async () => {
-    const db = await openDatabase('memory')
+    const db = await freshDatabase()
     const fake = createFake({
       seed: 1,
       apiKey,
@@ -202,7 +218,7 @@ describe('the intake', () => {
   })
 
   test('a webhook is kept byte for byte, and its signature checked on those bytes', async () => {
-    const db = await openDatabase('memory')
+    const db = await freshDatabase()
     // A byte-order mark is dropped by reading the body as text.
     const bytes = new TextEncoder().encode('﻿{}')
     const signature = `sha256=${createHmac('sha256', secret).update(bytes).digest('hex')}`
@@ -256,7 +272,7 @@ describe('the intake', () => {
   })
 
   test('a text sent at the same moment as the last one read is picked up by the next read', async () => {
-    const db = await openDatabase('memory')
+    const db = await freshDatabase()
     const fake = createFake({
       seed: 1,
       apiKey,
