@@ -355,28 +355,36 @@ export async function messagesOf(
     .orderBy(desc(schema.messages.occurredAt), asc(schema.messages.id))
     .limit(limit)
     .offset(offset)
-  const names = await companyNames(db)
-  const recordings = await recordingStates(
-    db,
-    rows.map(({ message }) => message),
-  )
   return {
     total: total?.n ?? 0,
-    messages: rows.map(({ message }) => ({
-      id: message.id,
-      kind: message.kind,
-      occurredAt: message.occurredAt,
-      direction: message.direction,
-      contactNumber: message.contactNumber,
-      contactName: message.contactName,
-      source: message.source,
-      trackingNumber: message.trackingNumber,
-      status: message.status,
-      durationSeconds: message.durationSeconds,
-      body: message.body,
-      recording: recordings.get(message.id) ?? 'none',
-      companyId: message.companyId,
-      companyName: names.get(message.companyId) ?? message.companyId,
-    })),
+    messages: await messageRows(
+      db,
+      rows.map(({ message }) => message),
+    ),
   }
+}
+
+/** Messages as the screens list them: each with its company's name and its recording's state. */
+export async function messageRows(
+  db: Database,
+  messages: ReadonlyArray<typeof schema.messages.$inferSelect>,
+): Promise<Array<MessageRow>> {
+  const names = await companyNames(db)
+  const recordings = await recordingStates(db, messages)
+  return messages.map((message) => ({
+    id: message.id,
+    kind: message.kind,
+    occurredAt: message.occurredAt,
+    direction: message.direction,
+    contactNumber: message.contactNumber,
+    contactName: message.contactName,
+    source: message.source,
+    trackingNumber: message.trackingNumber,
+    status: message.status,
+    durationSeconds: message.durationSeconds,
+    body: message.body,
+    recording: recordings.get(message.id) ?? 'none',
+    companyId: message.companyId,
+    companyName: names.get(message.companyId) ?? message.companyId,
+  }))
 }

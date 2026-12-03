@@ -170,3 +170,25 @@ export const companyLinks = pgTable('company_links', {
     .defaultNow(),
   linkedBy: integer('linked_by').references(() => staff.id),
 })
+
+/**
+ * One Lead per person per client: a client and a phone number in one form
+ * (E.164), which the database holds as unique. A Message joins a Lead by that
+ * pair and nothing else: its company's client, and its contact number in the
+ * same form. Its state is worked out from those Messages, not kept here.
+ */
+export const leads = pgTable(
+  'leads',
+  {
+    id: serial('id').primaryKey(),
+    clientId: integer('client_id')
+      .notNull()
+      .references(() => clients.id),
+    /** E.164, as `personNumber` writes it. */
+    number: text('number').notNull(),
+    madeAt: timestamp('made_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [uniqueIndex('leads_client_number').on(t.clientId, t.number)],
+)
