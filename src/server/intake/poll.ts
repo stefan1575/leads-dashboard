@@ -1,12 +1,13 @@
 // Reads the call tracker's API: its companies, numbers, calls and texts, each
 // answer kept exactly as received, and a copy of every recording the app lacks.
 
-import { and, eq, isNull, max } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, isNull, max } from 'drizzle-orm'
 
 import {
   callsPageSchema,
   companiesSchema,
   numbersSchema,
+  recordingPath,
   textsPageSchema,
 } from '#/server/call-tracker'
 import { schema } from '#/server/db/database'
@@ -48,6 +49,7 @@ async function keepAnswer<T extends z.ZodType>(
     httpStatus: answer.status,
     signature: null,
     body: answer.bytes,
+    contentType: answer.contentType,
     accepted: refusal === null,
     refusal,
   })
@@ -113,9 +115,10 @@ export async function pollOnce(
 }
 
 /**
- * Copies each recording the app doesn't have yet into its own storage. Every
- * answer is kept as a delivery first; one that isn't a recording is kept as
- * refused, and the recording is asked for again next time.
+ * Copies each recording the app doesn't have yet into its own storage. A
+ * recording already received is copied from its delivery; otherwise it is
+ * asked for, and every answer is kept as a delivery first. One that isn't a
+ * recording is kept as refused, and the recording is asked for again next time.
  */
 export async function copyRecordings(
   db: Database,
@@ -135,25 +138,66 @@ export async function copyRecordings(
       ),
     )
   for (const { id } of missing) {
-    const answer = await callTracker.recording(id)
-    const accepted = answer.status === 200
-    await keep(db, {
-      channel: 'api',
-      request: answer.request,
-      httpStatus: answer.status,
-      signature: null,
-      body: answer.bytes,
-      accepted,
-      refusal: accepted ? null : `The API answered ${String(answer.status)}`,
-    })
-    if (!accepted) continue
+    const recording =
+      (await receivedRecording(db, id)) ??
+      (await askForRecording(db, callTracker, id))
+    if (recording === null) continue
     await db
       .insert(schema.recordings)
-      .values({
-        callId: id,
-        contentType: answer.contentType,
-        audio: answer.bytes,
-      })
+      .values({ callId: id, ...recording })
       .onConflictDoNothing()
   }
+}
+
+interface Recording {
+  contentType: string
+  audio: Uint8Array
+}
+
+/** The newest recording of a call the app has already received and taken in. */
+async function receivedRecording(
+  db: Database,
+  callId: string,
+): Promise<Recording | null> {
+  const [received] = await db
+    .select({
+      contentType: schema.deliveries.contentType,
+      audio: schema.deliveries.body,
+    })
+    .from(schema.deliveries)
+    .where(
+      and(
+        eq(schema.deliveries.channel, 'api'),
+        eq(schema.deliveries.request, `GET ${recordingPath(callId)}`),
+        eq(schema.deliveries.accepted, true),
+        isNotNull(schema.deliveries.contentType),
+      ),
+    )
+    .orderBy(desc(schema.deliveries.id))
+    .limit(1)
+  if (received === undefined || received.contentType === null) return null
+  return { contentType: received.contentType, audio: received.audio }
+}
+
+/** Asks the call tracker for a recording, keeping its answer as a delivery. */
+async function askForRecording(
+  db: Database,
+  callTracker: CallTracker,
+  callId: string,
+): Promise<Recording | null> {
+  const answer = await callTracker.recording(callId)
+  const accepted = answer.status === 200
+  await keep(db, {
+    channel: 'api',
+    request: answer.request,
+    httpStatus: answer.status,
+    signature: null,
+    body: answer.bytes,
+    contentType: answer.contentType,
+    accepted,
+    refusal: accepted ? null : `The API answered ${String(answer.status)}`,
+  })
+  return accepted
+    ? { contentType: answer.contentType, audio: answer.bytes }
+    : null
 }

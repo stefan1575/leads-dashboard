@@ -22,6 +22,7 @@ export async function receiveWebhook(
     httpStatus: null,
     signature,
     body,
+    contentType: request.headers.get('content-type'),
     accepted: signed,
     refusal: signed ? null : 'The signature does not match',
   })

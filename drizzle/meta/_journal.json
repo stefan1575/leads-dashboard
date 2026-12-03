@@ -22,6 +22,13 @@
       "when": 1796323095957,
       "tag": "0002_bodies_are_bytes",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796324307174,
+      "tag": "0003_delivery_content_type",
+      "breakpoints": true
     }
   ]
 }

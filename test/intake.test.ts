@@ -316,6 +316,34 @@ describe('the intake', () => {
     )
   })
 
+  test('a recording already received is copied from its delivery when the copy was cut short, even once the API no longer has it', async () => {
+    const { db, fake, poll } = await start()
+    await db.execute(sql`create function cut_short() returns trigger language plpgsql as $$
+      begin raise exception 'the copy was cut short'; end;
+    $$`)
+    await db.execute(
+      sql`create trigger cut_short before insert on recordings for each row execute function cut_short()`,
+    )
+    await expect(poll()).rejects.toThrow()
+    const [received] = (await db.select().from(schema.deliveries)).filter(
+      (d) => d.request.startsWith('GET /v1/recordings/') && d.accepted,
+    )
+    if (received === undefined) throw new Error('no recording was received')
+
+    await db.execute(sql`drop trigger cut_short on recordings`)
+    fake.switches.recordingGone = true
+    await poll()
+
+    const copies = await db.select().from(schema.recordings)
+    expect(copies).toHaveLength(1)
+    const copy = copies.find(
+      (r) => received.request === `GET /v1/recordings/${r.callId}`,
+    )
+    if (copy === undefined) throw new Error('the received recording was lost')
+    expect(copy.contentType).toBe('audio/wav')
+    expect(Buffer.from(copy.audio).equals(recordingFor(copy.callId))).toBe(true)
+  })
+
   test('an answer the API refuses is kept as refused, and reading again later picks up where it left off', async () => {
     const { db, fake, poll } = await start()
     fake.switches.rateLimit = true

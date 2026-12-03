@@ -35,6 +35,8 @@ export const deliveries = pgTable(
     signature: text('signature'),
     /** The body, byte for byte as received. */
     body: bytea('body').notNull(),
+    /** The body's Content-Type header, as received, so the body can be read as what it is. */
+    contentType: text('content_type'),
     /** Whether the app took it in. A refused delivery is kept but makes no Message. */
     accepted: boolean('accepted').notNull(),
     /** Why it was refused. */
