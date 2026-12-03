@@ -13,15 +13,18 @@ const dayMs = 24 * 60 * 60 * 1000
 /** What the analytics need to know of a Lead of the period. */
 export interface LeadFacts {
   state: LeadState
-  isNew: boolean
+  /** They called or texted the client in the period. */
+  reachedOut: boolean
+  /** The first time they called or texted the client is in the period. */
+  newlyReachedOut: boolean
   source: string
 }
 
 /** How the period went: everyone, the new among them, and how many are in each state. */
 export interface PeriodSummary {
-  /** Everyone who reached out or was reached in the period: the All tab. */
+  /** Those who called or texted the client in the period. */
   people: number
-  /** Those who first reached out in the period. */
+  /** Those among them who called or texted it for the first time in the period. */
   new: number
   counts: Record<LeadTab, number>
 }
@@ -29,8 +32,8 @@ export interface PeriodSummary {
 export function periodSummary(leads: ReadonlyArray<LeadFacts>): PeriodSummary {
   const counts = tabCounts(leads)
   return {
-    people: counts.all,
-    new: leads.filter((lead) => lead.isNew).length,
+    people: leads.filter((lead) => lead.reachedOut).length,
+    new: leads.filter((lead) => lead.newlyReachedOut).length,
     counts,
   }
 }

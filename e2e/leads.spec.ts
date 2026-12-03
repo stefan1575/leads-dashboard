@@ -107,8 +107,11 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
   expect(new Set(numbers).size).toBe(numbers.length)
   await expect(page.getByText('New', { exact: true }).first()).toBeVisible()
 
-  // The analytics at the top: the same numbers as the tabs.
-  expect(await statCount(page, 'Reached out')).toBe(all)
+  // The analytics at the top: the same numbers as the tabs. Those who reached
+  // out are among All; All also lists those only the client called or texted.
+  const reachedOut = await statCount(page, 'Reached out')
+  expect(reachedOut).toBeGreaterThan(0)
+  expect(reachedOut).toBeLessThanOrEqual(all)
   for (const [index, name] of tabs.entries())
     expect(await statCount(page, name)).toBe(counts[index])
   const weeks = page

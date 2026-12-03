@@ -16,6 +16,7 @@ import type { PeriodSummary, SourceRow, Week } from '#/domain/analytics'
 import type { LeadTab } from '#/domain/lead'
 import type { LeadRow } from '#/server/leads/leads'
 import type { MessageItem } from '#/server/functions/clients'
+import type { Database } from '#/server/db/database'
 
 export type { LeadRow }
 
@@ -32,25 +33,38 @@ export interface Leads {
 
 const tab = z.enum(leadTabs)
 
+/** One page of a tab of Leads, and how many each tab lists. */
+function leadsPage(
+  all: ReadonlyArray<LeadRow>,
+  shown: LeadTab,
+  page: number,
+): Leads {
+  const listed =
+    shown === 'all' ? all : all.filter((lead) => lead.state === shown)
+  const from = (page - 1) * pageSize
+  return {
+    tab: shown,
+    counts: tabCounts(all),
+    total: listed.length,
+    page,
+    pageSize,
+    leads: listed.slice(from, from + pageSize),
+  }
+}
+
 /** One page of a client's Leads of the period its pages show, in one tab. */
 export const listClientLeads = createServerFn({ method: 'GET' })
   .validator(
     z.object({ id: z.number().int(), tab, page: z.number().int().min(1) }),
   )
   .handler(async ({ data }): Promise<Leads> => {
+    const now = new Date()
     const { db } = await getApp()
-    const all = await leadsOf(db, data.id, periodStart(new Date()))
-    const listed =
-      data.tab === 'all' ? all : all.filter((lead) => lead.state === data.tab)
-    const from = (data.page - 1) * pageSize
-    return {
-      tab: data.tab,
-      counts: tabCounts(all),
-      total: listed.length,
-      page: data.page,
-      pageSize,
-      leads: listed.slice(from, from + pageSize),
-    }
+    return leadsPage(
+      await leadsOf(db, data.id, periodStart(now)),
+      data.tab,
+      data.page,
+    )
   })
 
 /** One Lead of a client's, and their calls and texts with it, oldest first. */
@@ -88,18 +102,61 @@ export interface Analytics {
 }
 
 /**
- * A client's analytics. The counts by state are worked out from the same Leads
- * by the same function as the Leads tabs, so they are always the tabs' counts.
+ * A client's analytics, from its Leads of the period at `now`. With nobody in
+ * the period, the weekly chart is empty too, though people reached out before.
  */
+async function analyticsOf(
+  db: Database,
+  clientId: number,
+  leads: ReadonlyArray<LeadRow>,
+  now: Date,
+): Promise<Analytics> {
+  return {
+    summary: periodSummary(leads),
+    weeks: peopleByWeek(
+      leads.length === 0
+        ? []
+        : await reachOutsOf(db, clientId, chartStart(now)),
+      now,
+    ),
+    sources: bySource(leads),
+  }
+}
+
+/** A client's analytics, its counts by state worked out by the Leads tabs' function. */
 export const getClientAnalytics = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.number().int() }))
   .handler(async ({ data }): Promise<Analytics> => {
-    const { db } = await getApp()
     const now = new Date()
-    const leads = await leadsOf(db, data.id, periodStart(now))
+    const { db } = await getApp()
+    return analyticsOf(
+      db,
+      data.id,
+      await leadsOf(db, data.id, periodStart(now)),
+      now,
+    )
+  })
+
+/** A client's Leads page: one tab's page of Leads and the analytics above it. */
+export interface LeadsPage {
+  list: Leads
+  analytics: Analytics
+}
+
+/**
+ * A client's Leads page, the tabs and the analytics from one read of its Leads
+ * at one moment, so their counts are the same.
+ */
+export const getClientLeadsPage = createServerFn({ method: 'GET' })
+  .validator(
+    z.object({ id: z.number().int(), tab, page: z.number().int().min(1) }),
+  )
+  .handler(async ({ data }): Promise<LeadsPage> => {
+    const now = new Date()
+    const { db } = await getApp()
+    const all = await leadsOf(db, data.id, periodStart(now))
     return {
-      summary: periodSummary(leads),
-      weeks: peopleByWeek(await reachOutsOf(db, data.id, chartStart(now)), now),
-      sources: bySource(leads),
+      list: leadsPage(all, data.tab, data.page),
+      analytics: await analyticsOf(db, data.id, all, now),
     }
   })

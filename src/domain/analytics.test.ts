@@ -16,8 +16,9 @@ const now = new Date('2026-12-03T15:00:00.000Z')
 const lead = (
   state: LeadFacts['state'],
   source = 'Google Ads',
-  isNew = true,
-): LeadFacts => ({ state, source, isNew })
+  newlyReachedOut = true,
+  reachedOut = true,
+): LeadFacts => ({ state, source, reachedOut, newlyReachedOut })
 
 describe('how the period went', () => {
   it('counts by state exactly as the Leads tabs do', () => {
@@ -31,6 +32,18 @@ describe('how the period went', () => {
     expect(summary.counts).toEqual(tabCounts(leads))
     expect(summary.people).toBe(4)
     expect(summary.new).toBe(3)
+  })
+
+  it('counts as reaching out only those who called or texted the client', () => {
+    const summary = periodSummary([
+      lead('reached'),
+      lead('needs-follow-up', 'Website', false, false),
+    ])
+    expect(summary.counts.all).toBe(2)
+    expect({ people: summary.people, new: summary.new }).toEqual({
+      people: 1,
+      new: 1,
+    })
   })
 
   it('is all zeros for a client with nobody in the period', () => {

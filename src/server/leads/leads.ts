@@ -28,8 +28,12 @@ export interface LeadRow {
   firstAt: string
   /** Their latest call or text with the client, ISO 8601. */
   latestAt: string
-  /** They first reached out in the period. */
+  /** Their first call or text with the client is in the period. */
   isNew: boolean
+  /** They called or texted the client in the period. */
+  reachedOut: boolean
+  /** The first time they called or texted the client is in the period. */
+  newlyReachedOut: boolean
 }
 
 /** Every Message of a client's, oldest first. */
@@ -133,6 +137,8 @@ function leadRow(
   if (first === undefined || latest === undefined)
     throw new Error('a Lead without calls or texts')
   const firstAt = first.occurredAt.toISOString()
+  const inbound = messages.filter((m) => m.direction === 'inbound')
+  const firstInbound = inbound[0]
   return {
     id,
     number,
@@ -145,6 +151,10 @@ function leadRow(
     firstAt,
     latestAt: latest.occurredAt.toISOString(),
     isNew: isNew(firstAt, since),
+    reachedOut: inbound.some((m) => m.occurredAt.getTime() >= since.getTime()),
+    newlyReachedOut:
+      firstInbound !== undefined &&
+      isNew(firstInbound.occurredAt.toISOString(), since),
   }
 }
 

@@ -1,6 +1,6 @@
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 
-import { getClientAnalytics, listClientLeads } from '#/server/functions/leads'
+import { getClientLeadsPage } from '#/server/functions/leads'
 import { pageNumber } from '#/domain/client'
 import { leadTab, tabSearch } from '#/domain/lead'
 import { AnalyticsView } from '#/ui/analytics'
@@ -24,14 +24,10 @@ export const Route = createFileRoute('/client/$clientId/')({
     tab: leadTab(search.tab),
     page: pageNumber(search.page),
   }),
-  loader: async ({ params, deps }) => {
-    const id = Number(params.clientId)
-    const [list, analytics] = await Promise.all([
-      listClientLeads({ data: { id, tab: deps.tab, page: deps.page } }),
-      getClientAnalytics({ data: { id } }),
-    ])
-    return { list, analytics }
-  },
+  loader: ({ params, deps }) =>
+    getClientLeadsPage({
+      data: { id: Number(params.clientId), tab: deps.tab, page: deps.page },
+    }),
   component: LeadsPage,
 })
 
