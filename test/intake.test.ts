@@ -130,6 +130,29 @@ const messageById = async (db: Database, id: string) =>
   db.select().from(schema.messages).where(eq(schema.messages.id, id))
 
 describe('the intake', () => {
+  test('a delayed API call replaces a webhook with a newer finish time', async () => {
+    const { db, fake, poll } = await start()
+    const changed = await fake.finishCall()
+    const watermark = await fake.finishCall()
+    const webhookFinish = Date.parse(changed.finishedAt)
+    watermark.finishedAt = new Date(webhookFinish - 1000).toISOString()
+    fake.world.calls.splice(fake.world.calls.indexOf(changed), 1)
+    await poll()
+    expect((await messageById(db, watermark.id))[0]?.channel).toBe('api')
+    expect((await messageById(db, changed.id))[0]?.channel).toBe('webhook')
+
+    changed.startedAt = new Date(webhookFinish - 3000).toISOString()
+    changed.finishedAt = new Date(webhookFinish - 2000).toISOString()
+    changed.durationSeconds = 1
+    changed.contactName = 'Corrected by the API'
+    fake.world.calls.push(changed)
+    await poll()
+
+    expect(await messageById(db, changed.id)).toMatchObject([
+      { channel: 'api', contactName: 'Corrected by the API' },
+    ])
+  })
+
   test('an earlier webhook call uses the API version when it is listed late', async () => {
     const { db, fake, poll } = await start()
     const earlier = await fake.finishCall()

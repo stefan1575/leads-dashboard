@@ -1,7 +1,7 @@
 // Reads the call tracker's API: its companies, numbers, calls and texts, each
 // answer kept exactly as received, and a copy of every recording the app lacks.
 
-import { and, desc, eq, isNull, lte, max } from 'drizzle-orm'
+import { and, desc, eq, isNull, max } from 'drizzle-orm'
 
 import {
   callSchema,
@@ -122,17 +122,16 @@ async function newestListedCall(db: Database): Promise<Date | null> {
 }
 
 /**
- * Asks the API for each call only the webhook has sent that finished before
- * the newest call it has listed. The next listing starts after that one, so it
- * would never bring these; the API's version of each is read by its id instead,
- * and replaces the webhook's once the API has it. Every answer is kept.
+ * Asks the API for each call only the webhook has sent, whatever finish time
+ * the webhook gave it. The API can list a call late, or correct its finish
+ * time to one before where the next listing starts, so the listing alone may
+ * never bring it; the API's version of each is read by its id instead, and
+ * replaces the webhook's once the API has it. Every answer is kept.
  */
 async function readWebhookCalls(
   db: Database,
   callTracker: CallTracker,
 ): Promise<void> {
-  const newest = await newestListedCall(db)
-  if (newest === null) return
   const behind = await db
     .select({ id: schema.messages.id })
     .from(schema.messages)
@@ -140,7 +139,6 @@ async function readWebhookCalls(
       and(
         eq(schema.messages.kind, 'call'),
         eq(schema.messages.channel, 'webhook'),
-        lte(schema.messages.finishedAt, newest),
       ),
     )
   for (const { id } of behind) {
