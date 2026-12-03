@@ -1,9 +1,11 @@
 //  @ts-check
 
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { tanstackConfig } from '@tanstack/eslint-config'
 import tseslint from 'typescript-eslint'
+
+// What git ignores, lint ignores too.
+import { gitIgnored } from './tools/git-ignored.mjs'
 
 // Folders are boundaries. Each part of the app lists what it may not import.
 const fake = {
@@ -44,23 +46,6 @@ const http = {
   message: 'Only src/server/call-tracker/ talks to the call tracker over HTTP.',
 }
 const callTrackerModule = 'src/server/call-tracker/**'
-
-/**
- * What git ignores, lint ignores too: a name with no slash but at its end
- * matches at any depth, as it does for git.
- */
-const gitIgnored = readFileSync(new URL('.gitignore', import.meta.url), 'utf8')
-  .split(/\r?\n/)
-  .map((line) => line.trim())
-  .filter((line) => line !== '' && !line.startsWith('#'))
-  .map((line) => {
-    const name = line.replace(/\/$/, '')
-    return name.startsWith('/')
-      ? name.slice(1)
-      : name.includes('/')
-        ? name
-        : `**/${name}`
-  })
 
 /**
  * A pattern above as a regular expression on an import's name: `**` is any
