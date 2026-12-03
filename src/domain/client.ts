@@ -69,3 +69,17 @@ export function clientName(typed: string): string | null {
 /** Whether Agency is found by what was typed. */
 export const agencyMatches = (typed: string): boolean =>
   nameMatches('Agency', typed)
+
+/** How many days back every client page shows. */
+export const periodDays = 30
+
+/** When the period every client page shows begins, for a page shown at `now`. */
+export const periodStart = (now: Date): Date =>
+  new Date(now.getTime() - periodDays * 24 * 60 * 60 * 1000)
+
+/** How many calls and texts one page of a list shows. */
+export const pageSize = 200
+
+/** Which page of a list was asked for: a whole number from 1, else the first. */
+export const pageNumber = (asked: unknown): number =>
+  typeof asked === 'number' && Number.isInteger(asked) && asked >= 1 ? asked : 1

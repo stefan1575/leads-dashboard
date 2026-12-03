@@ -88,7 +88,7 @@ const ids = async (
   db: Database,
   owner: Parameters<typeof messagesOf>[1],
 ): Promise<Array<string>> =>
-  (await messagesOf(db, owner, 100)).messages
+  (await messagesOf(db, owner, { limit: 100 })).messages
     .map((m) => m.id)
     .slice()
     .sort()
@@ -185,6 +185,38 @@ describe('linking a company', () => {
     await linkCompany(db, { companyId: 'co-1', clientId: acme, linkedBy: null })
     await setClientActive(db, acme, false)
     expect(await ids(db, { clientId: acme })).toEqual(['t-1', 't-2'])
+  })
+})
+
+describe('a list of calls and texts', () => {
+  const page = async (
+    db: Database,
+    window: Parameters<typeof messagesOf>[2],
+  ): Promise<{ total: number; ids: Array<string> }> => {
+    const { total, messages } = await messagesOf(db, 'unassigned', window)
+    return { total, ids: messages.map((m) => m.id) }
+  }
+
+  test('comes a page at a time, newest first, and every one is on some page', async () => {
+    const db = await withCompanies()
+    expect(await page(db, { limit: 3 })).toEqual({
+      total: 4,
+      ids: ['t-4', 't-3', 't-2'],
+    })
+    expect(await page(db, { limit: 3, offset: 3 })).toEqual({
+      total: 4,
+      ids: ['t-1'],
+    })
+  })
+
+  test('leaves out, and does not count, those before when it starts', async () => {
+    const db = await withCompanies()
+    expect(
+      await page(db, {
+        limit: 10,
+        since: new Date('2026-03-01T11:00:00.000Z'),
+      }),
+    ).toEqual({ total: 3, ids: ['t-4', 't-3', 't-2'] })
   })
 })
 

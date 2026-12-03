@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { deliverCall } from './deliver'
 import { signInWith, waitForTheApp } from './sign-in'
 import { firstLink } from './where'
 
@@ -55,6 +56,34 @@ test('staff add a client, link a call tracker company to it, and switch to it', 
   ).toBeVisible()
   const first = page.getByRole('row').nth(1)
   const company = (await first.getByRole('cell').first().innerText()).trim()
+  const companyId = (await first.getByRole('cell').nth(1).innerText()).trim()
+
+  // Calls of its own: two in the period client pages show, one before it,
+  // and one to a company linked to no client.
+  const day = 24 * 60 * 60 * 1000
+  const calls = {
+    linked: 'Caller to the linked company',
+    older: 'Caller outside the 30-day window',
+    elsewhere: 'Caller to a company with no client',
+  }
+  await deliverCall(page.request, {
+    id: 'clients-linked',
+    companyId,
+    contactName: calls.linked,
+    finishedAt: new Date(Date.now() - 29 * day),
+  })
+  await deliverCall(page.request, {
+    id: 'clients-older',
+    companyId,
+    contactName: calls.older,
+    finishedAt: new Date(Date.now() - 31 * day),
+  })
+  await deliverCall(page.request, {
+    id: 'clients-elsewhere',
+    companyId: 'company-with-no-client',
+    contactName: calls.elsewhere,
+    finishedAt: new Date(Date.now() - 29 * day),
+  })
   const unassigned = page
     .getByRole('list', { name: 'Companies with no client' })
     .getByRole('listitem')
@@ -107,6 +136,9 @@ test('staff add a client, link a call tracker company to it, and switch to it', 
   )
   await expect(page.getByText(`come from ${company}`)).toBeVisible()
   await expect(page.getByRole('table').getByRole('row').nth(1)).toBeVisible()
+  await expect(page.getByText(calls.linked, { exact: true })).toBeVisible()
+  await expect(page.getByText(calls.older, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(calls.elsewhere, { exact: true })).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('client.png') })
 
   // Unlinked, its calls and texts are back in Unassigned.

@@ -3,7 +3,7 @@
 // linked to no client, a query and not a copy. Linking and unlinking change
 // only `company_links`, never a Message, so nothing is lost either way.
 
-import { and, asc, count, desc, eq, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, isNull, ne, sql } from 'drizzle-orm'
 
 import { clientName } from '#/domain/client'
 import { companiesSchema } from '#/server/call-tracker'
@@ -313,16 +313,25 @@ export interface MessageRow {
 /** Whose Messages: one client's, or those whose company is linked to no client. */
 export type Owner = { clientId: number } | 'unassigned'
 
-/** The newest Messages of an owner, and how many it has in all. */
+/** Which of an owner's Messages, newest first: `limit` of them after skipping `offset`, none before `since`. */
+export interface Window {
+  limit: number
+  offset?: number
+  since?: Date
+}
+
+/** One page of an owner's Messages, newest first, and how many it has in all. */
 export async function messagesOf(
   db: Database,
   owner: Owner,
-  limit: number,
+  { limit, offset = 0, since }: Window,
 ): Promise<{ total: number; messages: Array<MessageRow> }> {
-  const whose =
+  const whose = and(
     owner === 'unassigned'
       ? isNull(schema.companyLinks.companyId)
-      : eq(schema.companyLinks.clientId, owner.clientId)
+      : eq(schema.companyLinks.clientId, owner.clientId),
+    since === undefined ? undefined : gte(schema.messages.occurredAt, since),
+  )
   const [total] = await db
     .select({ n: count() })
     .from(schema.messages)
@@ -341,6 +350,7 @@ export async function messagesOf(
     .where(whose)
     .orderBy(desc(schema.messages.occurredAt), asc(schema.messages.id))
     .limit(limit)
+    .offset(offset)
   const names = await companyNames(db)
   return {
     total: total?.n ?? 0,

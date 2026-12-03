@@ -16,6 +16,7 @@ import {
   unlinkCompany,
 } from '#/server/clients/clients'
 import { signedInStaff } from '#/server/staff/session'
+import { pageSize, periodStart } from '#/domain/client'
 import type { SwitcherClient } from '#/domain/client'
 import type {
   Change,
@@ -30,8 +31,6 @@ export type { Change, ClientSummary, CompanyRow, SwitcherClient }
 export type MessageItem = Omit<MessageRow, 'occurredAt'> & {
   occurredAt: string
 }
-
-const shown = 200
 
 const toItem = (message: MessageRow): MessageItem => ({
   ...message,
@@ -112,32 +111,52 @@ export const getClient = createServerFn({ method: 'GET' })
     return client
   })
 
+/** One page of calls and texts, newest first, with which page it is and how many there are in all. */
 export interface Messages {
   total: number
+  page: number
+  pageSize: number
   messages: Array<MessageItem>
 }
 
-/** A client's newest calls and texts. */
+const page = z.number().int().min(1)
+
+const onPage = (n: number) => ({ limit: pageSize, offset: (n - 1) * pageSize })
+
+/** One page of a client's calls and texts in the period its pages show. */
 export const listClientMessages = createServerFn({ method: 'GET' })
-  .validator(z.object({ id: z.number().int() }))
+  .validator(z.object({ id: z.number().int(), page }))
   .handler(async ({ data }): Promise<Messages> => {
     const { db } = await getApp()
     const { total, messages } = await messagesOf(
       db,
       { clientId: data.id },
-      shown,
+      { ...onPage(data.page), since: periodStart(new Date()) },
     )
-    return { total, messages: messages.map(toItem) }
+    return { total, page: data.page, pageSize, messages: messages.map(toItem) }
   })
 
-/** The newest calls and texts whose company is linked to no client, and those companies. */
-export const listUnassigned = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<Messages & { companies: Array<CompanyRow> }> => {
-    const { db } = await getApp()
-    const { total, messages } = await messagesOf(db, 'unassigned', shown)
-    const companies = (await listCompanies(db)).filter(
-      (company) => company.client === null && company.calls + company.texts > 0,
-    )
-    return { total, messages: messages.map(toItem), companies }
-  },
-)
+/** One page of the calls and texts whose company is linked to no client, and those companies. */
+export const listUnassigned = createServerFn({ method: 'GET' })
+  .validator(z.object({ page }))
+  .handler(
+    async ({ data }): Promise<Messages & { companies: Array<CompanyRow> }> => {
+      const { db } = await getApp()
+      const { total, messages } = await messagesOf(
+        db,
+        'unassigned',
+        onPage(data.page),
+      )
+      const companies = (await listCompanies(db)).filter(
+        (company) =>
+          company.client === null && company.calls + company.texts > 0,
+      )
+      return {
+        total,
+        page: data.page,
+        pageSize,
+        messages: messages.map(toItem),
+        companies,
+      }
+    },
+  )

@@ -4,6 +4,8 @@ import {
   agencyMatches,
   clientName,
   nameMatches,
+  pageNumber,
+  periodStart,
   switcherGroups,
 } from './client'
 import type { SwitcherClient } from './client'
@@ -60,5 +62,22 @@ describe("a client's name", () => {
   it('is trimmed to single spaces, and is not empty', () => {
     expect(clientName('  Acme   Roofing ')).toBe('Acme Roofing')
     expect(clientName('   ')).toBeNull()
+  })
+})
+
+describe('the period every client page shows', () => {
+  it('begins 30 days before now', () => {
+    expect(periodStart(new Date('2026-03-31T12:00:00Z'))).toEqual(
+      new Date('2026-03-01T12:00:00Z'),
+    )
+  })
+})
+
+describe('a page number', () => {
+  it('is a whole number from 1, and anything else is the first page', () => {
+    expect(pageNumber(3)).toBe(3)
+    expect([0, -2, 1.5, '2', undefined].map(pageNumber)).toEqual([
+      1, 1, 1, 1, 1,
+    ])
   })
 })

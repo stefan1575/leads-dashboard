@@ -1,15 +1,19 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 
 import { listUnassigned } from '#/server/functions/clients'
-import { MessagesTable } from '#/ui/messages'
+import { pageNumber } from '#/domain/client'
+import { MessagesTable, pageSearch } from '#/ui/messages'
+import type { PageLink } from '#/ui/messages'
 
 export const Route = createFileRoute('/unassigned')({
-  loader: () => listUnassigned(),
+  validateSearch: pageSearch,
+  loaderDeps: ({ search }) => ({ page: pageNumber(search.page) }),
+  loader: ({ deps }) => listUnassigned({ data: { page: deps.page } }),
   component: Unassigned,
 })
 
 function Unassigned() {
-  const { total, messages, companies } = Route.useLoaderData()
+  const { companies, ...list } = Route.useLoaderData()
   return (
     <div className="space-y-6">
       <div>
@@ -42,7 +46,13 @@ function Unassigned() {
           ))}
         </ul>
       )}
-      <MessagesTable total={total} messages={messages} showCompany />
+      <MessagesTable list={list} showCompany pageLink={pageLink} />
     </div>
   )
 }
+
+const pageLink: PageLink = (page, label) => (
+  <Link to="/unassigned" search={{ page }} className="underline">
+    {label}
+  </Link>
+)

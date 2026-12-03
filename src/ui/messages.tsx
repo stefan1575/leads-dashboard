@@ -1,27 +1,53 @@
-import type { MessageItem } from '#/server/functions/clients'
+import { pageNumber } from '#/domain/client'
+import type { ReactNode } from 'react'
+
+import type { Messages } from '#/server/functions/clients'
 
 const length = (seconds: number | null): string =>
   seconds === null
     ? ''
     : `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
 
-/** Calls and texts, newest first, with how many there are in all. */
+/** A list's search: which page, left out for the first. */
+export const pageSearch = (
+  search: Record<string, unknown>,
+): { page?: number } =>
+  search.page === undefined ? {} : { page: pageNumber(search.page) }
+
+/** A link to another page of the list, labelled with what is passed. */
+export type PageLink = (page: number, label: string) => ReactNode
+
+/** One page of calls and texts, newest first, with how many there are in all and links to the pages either side. */
 export function MessagesTable({
-  total,
-  messages,
+  list: { total, page, pageSize, messages },
   showCompany,
+  pageLink,
 }: {
-  total: number
-  messages: Array<MessageItem>
+  list: Messages
   showCompany: boolean
+  pageLink: PageLink
 }) {
+  const first = (page - 1) * pageSize + 1
+  const last = first + messages.length - 1
+  const pager =
+    total > pageSize ? (
+      <nav aria-label="Pages of calls and texts" className="flex gap-4 text-sm">
+        {page > 1 ? pageLink(page - 1, 'Newer') : null}
+        {last < total ? pageLink(page + 1, 'Next') : null}
+      </nav>
+    ) : null
   if (messages.length === 0)
-    return <p className="text-sm text-neutral-600">No calls or texts.</p>
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-neutral-600">No calls or texts.</p>
+        {pager}
+      </div>
+    )
   return (
     <div className="space-y-2">
       <p className="text-sm text-neutral-600">
-        {total > messages.length
-          ? `The newest ${String(messages.length)} of ${String(total)} calls and texts.`
+        {total > pageSize
+          ? `Calls and texts ${String(first)} to ${String(last)} of ${String(total)}, newest first.`
           : `${String(total)} ${total === 1 ? 'call or text' : 'calls and texts'}.`}
       </p>
       <table className="w-full table-fixed border-collapse rounded bg-white text-left text-sm shadow-sm">
@@ -76,6 +102,7 @@ export function MessagesTable({
           ))}
         </tbody>
       </table>
+      {pager}
     </div>
   )
 }

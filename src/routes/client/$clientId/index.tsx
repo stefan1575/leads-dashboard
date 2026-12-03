@@ -1,19 +1,24 @@
 import { Link, createFileRoute, getRouteApi } from '@tanstack/react-router'
 
 import { listClientMessages } from '#/server/functions/clients'
-import { MessagesTable } from '#/ui/messages'
+import { pageNumber } from '#/domain/client'
+import { MessagesTable, pageSearch } from '#/ui/messages'
 
 const client = getRouteApi('/client/$clientId')
 
 export const Route = createFileRoute('/client/$clientId/')({
-  loader: ({ params }) =>
-    listClientMessages({ data: { id: Number(params.clientId) } }),
+  validateSearch: pageSearch,
+  loaderDeps: ({ search }) => ({ page: pageNumber(search.page) }),
+  loader: ({ params, deps }) =>
+    listClientMessages({
+      data: { id: Number(params.clientId), page: deps.page },
+    }),
   component: Overview,
 })
 
 function Overview() {
   const summary = client.useLoaderData()
-  const { total, messages } = Route.useLoaderData()
+  const list = Route.useLoaderData()
   return (
     <div className="space-y-6">
       <div>
@@ -39,7 +44,20 @@ function Overview() {
           )}
         </p>
       </div>
-      <MessagesTable total={total} messages={messages} showCompany={false} />
+      <MessagesTable
+        list={list}
+        showCompany={false}
+        pageLink={(page, label) => (
+          <Link
+            to="/client/$clientId"
+            params={{ clientId: String(summary.id) }}
+            search={{ page }}
+            className="underline"
+          >
+            {label}
+          </Link>
+        )}
+      />
     </div>
   )
 }
