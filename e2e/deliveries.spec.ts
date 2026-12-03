@@ -1,0 +1,31 @@
+import { expect, test } from '@playwright/test'
+
+test('the Deliveries page lists made-up calls and texts as they come in', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/deliveries')
+  await expect(page.getByRole('heading', { name: 'Deliveries' })).toBeVisible()
+
+  // The first read of the call tracker and its webhooks arrive within a minute.
+  const table = page.getByRole('table')
+  await expect(async () => {
+    await page.reload()
+    await expect(table.getByText('GET /v1/calls').first()).toBeVisible({
+      timeout: 1000,
+    })
+    await expect(table.getByText('GET /v1/texts').first()).toBeVisible({
+      timeout: 1000,
+    })
+    await expect(
+      table.getByRole('cell', { name: 'Webhook' }).first(),
+    ).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 60_000 })
+
+  await expect(table.getByText('call', { exact: true }).first()).toBeVisible()
+  await expect(table.getByText('text', { exact: true }).first()).toBeVisible()
+  await page.screenshot({
+    path: test.info().outputPath('deliveries.png'),
+    fullPage: false,
+  })
+})

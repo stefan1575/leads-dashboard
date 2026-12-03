@@ -1,0 +1,136 @@
+// The folder boundaries are held by lint: each case is code that breaks one,
+// linted as if it were a file in that folder.
+
+import { ESLint } from 'eslint'
+import tseslint from 'typescript-eslint'
+import { describe, expect, test } from 'vitest'
+
+const eslint = new ESLint({
+  // The boundary rules need no type information, so files that don't exist can be linted.
+  overrideConfig: [
+    {
+      ...tseslint.configs.disableTypeChecked,
+      languageOptions: {
+        parserOptions: { project: false, projectService: false },
+      },
+    },
+  ],
+})
+
+async function problems(
+  filePath: string,
+  code: string,
+): Promise<Array<string>> {
+  const [result] = await eslint.lintText(code, { filePath })
+  return (result?.messages ?? [])
+    .filter((m) =>
+      [
+        'no-restricted-imports',
+        'no-restricted-globals',
+        'no-restricted-properties',
+        'no-restricted-syntax',
+      ].includes(m.ruleId ?? ''),
+    )
+    .map((m) => m.message)
+}
+
+describe('lint fails', () => {
+  test.each([
+    ['#/server/db/database'],
+    ['#/server/intake/poll'],
+    ['../server/app'],
+    ['#/ui/layout'],
+    ['#/routes/deliveries'],
+    ['react'],
+    ['node:crypto'],
+  ])('an import of %s from the domain', async (from) => {
+    expect(
+      await problems(
+        'src/domain/example.ts',
+        `import * as x from '${from}'\nexport const y = x\n`,
+      ),
+    ).not.toEqual([])
+  })
+
+  test.each([
+    ['src/routes/example.tsx', '#/server/db/database'],
+    ['src/routes/example.tsx', '../server/db/schema'],
+    ['src/ui/example.tsx', '#/server/db/schema'],
+    ['src/ui/example.tsx', 'drizzle-orm'],
+  ])(
+    'an import of the database from the UI: %s imports %s',
+    async (file, from) => {
+      expect(
+        await problems(
+          file,
+          `import * as x from '${from}'\nexport const y = x\n`,
+        ),
+      ).not.toEqual([])
+    },
+  )
+
+  test.each([
+    [
+      'src/server/intake/example.ts',
+      `export const go = () => fetch('http://localhost:4010/v1/calls')`,
+    ],
+    [
+      'src/routes/example.tsx',
+      `export const go = () => globalThis.fetch('/v1/calls')`,
+    ],
+    [
+      'src/server/app-example.ts',
+      `import { request } from 'node:http'\nexport const go = request`,
+    ],
+    ['src/ui/example.tsx', `export const go = () => new XMLHttpRequest()`],
+  ])(
+    'a call to the call tracker from outside its module: %s',
+    async (file, code) => {
+      expect(await problems(file, `${code}\n`)).not.toEqual([])
+    },
+  )
+
+  test.each([
+    `export const change = () => fetch('/v1/calls/1', { method: 'POST' })`,
+    `export const change = () => fetch('/v1/calls/1', { method: 'DELETE' })`,
+    `const verb = 'PUT'\nexport const change = () => fetch('/v1/calls/1', { method: verb })`,
+    `export const change = () => fetch('/v1/calls/1')`,
+    `export const change = () => fetch(new Request('/v1/calls/1', { method: 'PATCH' }))`,
+  ])(
+    'a request that could change something at the call tracker: %s',
+    async (code) => {
+      expect(
+        await problems('src/server/call-tracker/example.ts', `${code}\n`),
+      ).not.toEqual([])
+    },
+  )
+})
+
+describe('lint passes', () => {
+  test('the domain importing only itself', async () => {
+    expect(
+      await problems(
+        'src/domain/example.ts',
+        `import { replaces } from './message'\nexport const y = replaces\n`,
+      ),
+    ).toEqual([])
+  })
+
+  test('a screen using a server function', async () => {
+    expect(
+      await problems(
+        'src/routes/example.tsx',
+        `import { listDeliveries } from '#/server/functions/deliveries'\nexport const y = listDeliveries\n`,
+      ),
+    ).toEqual([])
+  })
+
+  test('the call tracker module reading with GET', async () => {
+    expect(
+      await problems(
+        'src/server/call-tracker/example.ts',
+        `export const read = () => fetch('/v1/calls', { method: 'GET' })\n`,
+      ),
+    ).toEqual([])
+  })
+})

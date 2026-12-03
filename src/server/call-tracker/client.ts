@@ -1,0 +1,58 @@
+// The only code that talks to the call tracker. It only reads: every request
+// it makes is a GET, and it has no function that changes anything there.
+
+export interface CallTrackerOptions {
+  /** Where the call tracker's API is, e.g. http://localhost:4010. */
+  baseUrl: string
+  apiKey: string
+}
+
+/** One answer from the API, exactly as received. */
+export interface Answer {
+  /** What was asked, e.g. `GET /v1/calls?since=…&page=1`. */
+  request: string
+  status: number
+  contentType: string
+  bytes: Uint8Array
+}
+
+export interface CallTracker {
+  companies: () => Promise<Answer>
+  numbers: () => Promise<Answer>
+  /** Calls that finished after `since`, oldest first. */
+  calls: (since: string | null, page: number) => Promise<Answer>
+  /** Texts sent after `since`. */
+  texts: (since: string | null, page: number) => Promise<Answer>
+  recording: (callId: string) => Promise<Answer>
+}
+
+export function createCallTracker(options: CallTrackerOptions): CallTracker {
+  const read = async (
+    path: string,
+    query: Record<string, string | null> = {},
+  ): Promise<Answer> => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== null) params.set(key, value)
+    }
+    const search = params.size > 0 ? `?${params.toString()}` : ''
+    const response = await fetch(new URL(path + search, options.baseUrl), {
+      method: 'GET',
+      headers: { authorization: `Bearer ${options.apiKey}` },
+    })
+    return {
+      request: `GET ${path}${search}`,
+      status: response.status,
+      contentType: response.headers.get('content-type') ?? '',
+      bytes: new Uint8Array(await response.arrayBuffer()),
+    }
+  }
+
+  return {
+    companies: () => read('/v1/companies'),
+    numbers: () => read('/v1/numbers'),
+    calls: (since, page) => read('/v1/calls', { since, page: String(page) }),
+    texts: (since, page) => read('/v1/texts', { since, page: String(page) }),
+    recording: (callId) => read(`/v1/recordings/${encodeURIComponent(callId)}`),
+  }
+}
