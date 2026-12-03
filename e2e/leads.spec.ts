@@ -72,8 +72,8 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
     await waitForTheApp(page)
     await expect(rows.first()).toBeVisible({ timeout: 1000 })
   }).toPass({ timeout: 60_000 })
-  // Not the last company, which the Activity test takes.
-  const row = rows.first()
+  // The second company: the Clients test takes the first, the Activity test the last.
+  const row = rows.nth(1)
   const company = (await row.getByRole('cell').first().innerText()).trim()
   const companyId = (await row.getByRole('cell').nth(1).innerText()).trim()
   await page.getByLabel(`Client for ${company}`).selectOption({ label: client })
