@@ -161,6 +161,9 @@ export async function removeStaff(
       .set({ removedAt: now })
       .where(and(eq(schema.staff.id, id), isNull(schema.staff.removedAt)))
     await tx.delete(schema.sessions).where(eq(schema.sessions.staffId, id))
+    await tx
+      .delete(schema.signInLinks)
+      .where(eq(schema.signInLinks.staffId, id))
   })
 }
 

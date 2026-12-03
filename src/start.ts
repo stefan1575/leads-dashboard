@@ -1,6 +1,8 @@
 // What runs before every request: the one guard that lets only signed-in staff
 // through. Only the sign-in page and the call tracker's webhook are outside
-// it; the webhook checks the call tracker's signature instead.
+// it; the webhook checks the call tracker's signature instead. Before the
+// guard, the first request of any kind starts the app's server side, so the
+// call tracker is read on schedule whether or not anybody signs in.
 
 import { redirect } from '@tanstack/react-router'
 import {
@@ -9,6 +11,7 @@ import {
   createStart,
 } from '@tanstack/react-start'
 
+import { getApp } from '#/server/app'
 import { webhookPath } from '#/server/intake/webhook'
 import { currentStaff } from '#/server/staff/session'
 
@@ -22,6 +25,13 @@ const csrf = createCsrfMiddleware({
     (pathname === signInPage && request.method === 'POST'),
 })
 
+const startApp = createMiddleware({ type: 'request' }).server(
+  async ({ next }) => {
+    await getApp()
+    return next()
+  },
+)
+
 const staffOnly = createMiddleware({ type: 'request' }).server(
   async ({ pathname, next }) => {
     if (outsideTheGuard.has(pathname)) return next()
@@ -32,5 +42,5 @@ const staffOnly = createMiddleware({ type: 'request' }).server(
 )
 
 export const startInstance = createStart(() => ({
-  requestMiddleware: [csrf, staffOnly],
+  requestMiddleware: [startApp, csrf, staffOnly],
 }))

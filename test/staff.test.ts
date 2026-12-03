@@ -113,6 +113,25 @@ describe('removing a person', () => {
     expect(await listStaff(db)).toEqual([])
   })
 
+  test('a person put back on the staff signs in only with a link made after', async () => {
+    const db = await freshDatabase()
+    const before = await addStaff(db, {
+      email: 'jo@example.test',
+      addedBy: null,
+      now: madeAt,
+    })
+    const later = at('2026-03-01T12:00Z')
+    await removeStaff(db, before.staff.id, later)
+    const after = await addStaff(db, {
+      email: 'jo@example.test',
+      addedBy: null,
+      now: later,
+    })
+
+    expect(await redeemSignInLink(db, before.token, later)).toBeNull()
+    expect(await redeemSignInLink(db, after.token, later)).not.toBeNull()
+  })
+
   test('staff list who added whom', async () => {
     const db = await freshDatabase()
     const { staff: first } = await addStaff(db, {
