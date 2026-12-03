@@ -295,6 +295,27 @@ describe('the intake', () => {
     )
   })
 
+  test('a recording the API refuses is kept as a refused delivery, and asked for again next time', async () => {
+    const { db, fake, poll } = await start()
+    fake.switches.recordingGone = true
+    await poll()
+    const recorded = fake.world.calls.filter((c) => c.hasRecording)
+    const asked = (await db.select().from(schema.deliveries)).filter((d) =>
+      d.request.startsWith('GET /v1/recordings/'),
+    )
+    expect(asked.map((d) => d.request).sort()).toEqual(
+      recorded.map((c) => `GET /v1/recordings/${c.id}`).sort(),
+    )
+    expect(asked.every((d) => !d.accepted && d.httpStatus === 404)).toBe(true)
+    expect(await db.select().from(schema.recordings)).toEqual([])
+
+    fake.switches.recordingGone = false
+    await poll()
+    expect(await db.select().from(schema.recordings)).toHaveLength(
+      recorded.length,
+    )
+  })
+
   test('an answer the API refuses is kept as refused, and reading again later picks up where it left off', async () => {
     const { db, fake, poll } = await start()
     fake.switches.rateLimit = true

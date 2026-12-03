@@ -112,7 +112,11 @@ export async function pollOnce(
   await copyRecordings(db, callTracker)
 }
 
-/** Copies each recording the app doesn't have yet into its own storage. One that can't be fetched is tried again next time. */
+/**
+ * Copies each recording the app doesn't have yet into its own storage. Every
+ * answer is kept as a delivery first; one that isn't a recording is kept as
+ * refused, and the recording is asked for again next time.
+ */
 export async function copyRecordings(
   db: Database,
   callTracker: CallTracker,
@@ -132,7 +136,17 @@ export async function copyRecordings(
     )
   for (const { id } of missing) {
     const answer = await callTracker.recording(id)
-    if (answer.status !== 200) continue
+    const accepted = answer.status === 200
+    await keep(db, {
+      channel: 'api',
+      request: answer.request,
+      httpStatus: answer.status,
+      signature: null,
+      body: answer.bytes,
+      accepted,
+      refusal: accepted ? null : `The API answered ${String(answer.status)}`,
+    })
+    if (!accepted) continue
     await db
       .insert(schema.recordings)
       .values({

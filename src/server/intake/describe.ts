@@ -7,8 +7,8 @@ import {
   textsPageSchema,
   webhookSchema,
 } from '#/server/call-tracker'
-import type { Call, Text } from '#/server/call-tracker'
 import { bodyText } from './deliveries'
+import type { Call, Text } from '#/server/call-tracker'
 import type { Delivery } from './deliveries'
 
 export interface DeliveryItem {
