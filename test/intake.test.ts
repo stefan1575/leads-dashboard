@@ -8,7 +8,8 @@ import { eq, sql } from 'drizzle-orm'
 
 import { createCallTracker } from '#/server/call-tracker'
 import { openDatabase, schema } from '#/server/db/database'
-import { rebuildMessages } from '#/server/intake/messages'
+import { keep } from '#/server/intake/deliveries'
+import { deriveMessages, rebuildMessages } from '#/server/intake/messages'
 import { pollOnce } from '#/server/intake/poll'
 import { receiveWebhook } from '#/server/intake/webhook'
 import { recordingFor } from '../fake/call-tracker/recording.ts'
@@ -140,6 +141,44 @@ describe('the intake', () => {
     expect((await messageById(db, call.id))[0]?.contactName).toBe(
       'Name From The API',
     )
+  })
+
+  test('a call taken in by webhook and by API at the same moment is one Message, shown as the API describes it', async () => {
+    const db = await openDatabase('memory')
+    const fake = createFake({
+      seed: 1,
+      apiKey,
+      webhookUrl: null,
+      webhookSecret: secret,
+    })
+    const call = fake.world.calls[0]
+    if (call === undefined) throw new Error('the fake has no calls')
+    const json = (value: unknown) =>
+      new TextEncoder().encode(JSON.stringify(value))
+    const webhook = await keep(db, {
+      channel: 'webhook',
+      accepted: true,
+      request: 'POST /api/webhooks/call-tracker',
+      body: json({ type: 'call.finished', call }),
+    })
+    const api = await keep(db, {
+      channel: 'api',
+      accepted: true,
+      request: 'GET /v1/calls',
+      body: json({
+        data: [{ ...call, contactName: 'Name From The API' }],
+        page: 1,
+        hasMore: false,
+      }),
+    })
+    await Promise.all([deriveMessages(db, webhook), deriveMessages(db, api)])
+
+    const shown = await messageById(db, call.id)
+    expect(shown).toHaveLength(1)
+    expect(shown[0]).toMatchObject({
+      channel: 'api',
+      contactName: 'Name From The API',
+    })
   })
 
   test('a webhook with a wrong signature is kept as refused and makes no Message', async () => {

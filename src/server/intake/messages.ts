@@ -1,7 +1,7 @@
 // Turns deliveries into Messages. Messages are only ever derived from stored
 // deliveries, so they can always be rebuilt from them.
 
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 
 import { replaces } from '#/domain/message'
 import {
@@ -92,12 +92,19 @@ export function messagesIn(delivery: Delivery): Array<NewMessage> {
   return []
 }
 
-/** Takes the Messages in a delivery into the database, keeping whichever version of each should be shown. */
-export async function deriveMessages(
-  db: Database,
-  delivery: Delivery,
-): Promise<void> {
-  for (const message of messagesIn(delivery)) {
+/**
+ * Takes one Message into the database, unless the version there should be shown instead.
+ * The webhook and the API can take in the same Message at once, so each write
+ * only lands if what it read is still there; otherwise it reads again.
+ */
+async function takeMessage(db: Database, message: NewMessage): Promise<void> {
+  for (;;) {
+    const inserted = await db
+      .insert(schema.messages)
+      .values(message)
+      .onConflictDoNothing({ target: schema.messages.id })
+      .returning({ id: schema.messages.id })
+    if (inserted.length > 0) return
     const [current] = await db
       .select({
         channel: schema.messages.channel,
@@ -105,15 +112,28 @@ export async function deriveMessages(
       })
       .from(schema.messages)
       .where(eq(schema.messages.id, message.id))
-    if (current === undefined) {
-      await db.insert(schema.messages).values(message)
-    } else if (replaces(message, current)) {
-      await db
-        .update(schema.messages)
-        .set(message)
-        .where(eq(schema.messages.id, message.id))
-    }
+    if (current === undefined) continue
+    if (!replaces(message, current)) return
+    const updated = await db
+      .update(schema.messages)
+      .set(message)
+      .where(
+        and(
+          eq(schema.messages.id, message.id),
+          eq(schema.messages.deliveryId, current.deliveryId),
+        ),
+      )
+      .returning({ id: schema.messages.id })
+    if (updated.length > 0) return
   }
+}
+
+/** Takes the Messages in a delivery into the database, keeping whichever version of each should be shown. */
+export async function deriveMessages(
+  db: Database,
+  delivery: Delivery,
+): Promise<void> {
+  for (const message of messagesIn(delivery)) await takeMessage(db, message)
 }
 
 /** Throws away every Message and derives them again from the stored deliveries. */
