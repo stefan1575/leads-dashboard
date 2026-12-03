@@ -27,7 +27,6 @@ async function keepAnswer<T extends z.ZodType>(
   kept: Awaited<ReturnType<typeof keep>>
   data: z.infer<T> | null
 }> {
-  const body = decoder.decode(answer.bytes)
   let refusal: string | null = null
   let data: z.infer<T> | null = null
   if (answer.status !== 200) {
@@ -35,7 +34,7 @@ async function keepAnswer<T extends z.ZodType>(
   } else {
     let json: unknown
     try {
-      json = JSON.parse(body)
+      json = JSON.parse(decoder.decode(answer.bytes))
     } catch {
       json = undefined
     }
@@ -48,7 +47,7 @@ async function keepAnswer<T extends z.ZodType>(
     request: answer.request,
     httpStatus: answer.status,
     signature: null,
-    body,
+    body: answer.bytes,
     accepted: refusal === null,
     refusal,
   })

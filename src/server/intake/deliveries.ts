@@ -4,6 +4,11 @@ import type { Database } from '#/server/db/database'
 export type Delivery = typeof schema.deliveries.$inferSelect
 export type NewDelivery = typeof schema.deliveries.$inferInsert
 
+/** A delivery's body read as text, for parsing; the stored bytes stay as they came. */
+export function bodyText(delivery: Delivery): string {
+  return new TextDecoder().decode(delivery.body)
+}
+
 /** Stores a delivery exactly as received. Stored deliveries are never changed or deleted. */
 export async function keep(
   db: Database,

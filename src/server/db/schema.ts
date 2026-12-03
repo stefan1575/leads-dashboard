@@ -33,8 +33,8 @@ export const deliveries = pgTable(
     httpStatus: integer('http_status'),
     /** The webhook's signature header, as received. */
     signature: text('signature'),
-    /** The body, byte for byte as text. */
-    body: text('body').notNull(),
+    /** The body, byte for byte as received. */
+    body: bytea('body').notNull(),
     /** Whether the app took it in. A refused delivery is kept but makes no Message. */
     accepted: boolean('accepted').notNull(),
     /** Why it was refused. */

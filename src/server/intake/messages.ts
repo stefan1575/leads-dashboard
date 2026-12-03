@@ -10,6 +10,7 @@ import {
   webhookSchema,
 } from '#/server/call-tracker'
 import { schema } from '#/server/db/database'
+import { bodyText } from './deliveries'
 import type { Call, Text } from '#/server/call-tracker'
 import type { Database } from '#/server/db/database'
 
@@ -69,7 +70,7 @@ function parse(body: string): unknown {
 /** The calls and texts a delivery holds; none for a refused one or one that holds neither. */
 export function messagesIn(delivery: Delivery): Array<NewMessage> {
   if (!delivery.accepted) return []
-  const body = parse(delivery.body)
+  const body = parse(bodyText(delivery))
   if (delivery.channel === 'webhook') {
     const webhook = webhookSchema.safeParse(body)
     return webhook.success ? [fromCall(webhook.data.call, delivery)] : []

@@ -13,7 +13,7 @@ export async function receiveWebhook(
   secret: string,
   request: Request,
 ): Promise<Response> {
-  const body = await request.text()
+  const body = new Uint8Array(await request.arrayBuffer())
   const signature = request.headers.get(signatureHeader)
   const signed = isSignedBy(secret, body, signature)
   const delivery = await keep(db, {

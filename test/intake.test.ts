@@ -1,6 +1,7 @@
 // The intake end to end: the fake call tracker over HTTP, its webhooks into the
 // app's webhook handler, and the app reading its API.
 
+import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, test } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
@@ -154,11 +155,31 @@ describe('the intake', () => {
       accepted: false,
       refusal: 'The signature does not match',
     })
-    expect(kept[0]?.body).toContain(call.id)
+    expect(new TextDecoder().decode(kept[0]?.body)).toContain(call.id)
     expect(await messageById(db, call.id)).toEqual([])
 
     await rebuildMessages(db)
     expect(await messageById(db, call.id)).toEqual([])
+  })
+
+  test('a webhook is kept byte for byte, and its signature checked on those bytes', async () => {
+    const db = await openDatabase('memory')
+    // A byte-order mark is dropped by reading the body as text.
+    const bytes = new TextEncoder().encode('﻿{}')
+    const signature = `sha256=${createHmac('sha256', secret).update(bytes).digest('hex')}`
+    const answer = await receiveWebhook(
+      db,
+      secret,
+      new Request('http://app/api/webhooks/call-tracker', {
+        method: 'POST',
+        headers: { 'x-call-tracker-signature': signature },
+        body: bytes,
+      }),
+    )
+    expect(answer.status).toBe(200)
+    const [kept] = await db.select().from(schema.deliveries)
+    expect(kept?.accepted).toBe(true)
+    expect(Array.from(kept?.body ?? [])).toEqual(Array.from(bytes))
   })
 
   test('the database refuses to change or delete a stored delivery', async () => {
@@ -170,7 +191,7 @@ describe('the intake', () => {
     await expect(
       db
         .update(schema.deliveries)
-        .set({ body: '{}' })
+        .set({ body: new TextEncoder().encode('{}') })
         .where(eq(schema.deliveries.id, before.id)),
     ).rejects.toThrow()
     await expect(

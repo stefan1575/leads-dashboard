@@ -8,6 +8,7 @@ import {
   webhookSchema,
 } from '#/server/call-tracker'
 import type { Call, Text } from '#/server/call-tracker'
+import { bodyText } from './deliveries'
 import type { Delivery } from './deliveries'
 
 export interface DeliveryItem {
@@ -31,7 +32,7 @@ const text = (t: Text): DeliveryItem => ({
 export function describeDelivery(delivery: Delivery): Array<DeliveryItem> {
   let body: unknown
   try {
-    body = JSON.parse(delivery.body)
+    body = JSON.parse(bodyText(delivery))
   } catch {
     return []
   }
