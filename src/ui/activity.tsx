@@ -24,10 +24,13 @@ const what = (message: MessageItem): string =>
 function Detail({ message }: { message: MessageItem }) {
   if (message.kind === 'text')
     return <span className="whitespace-pre-wrap">“{message.body ?? ''}”</span>
-  return message.status === 'answered' ? (
-    <>Answered · {length(message.durationSeconds)}</>
+  const status = message.status === 'answered' ? 'Answered' : 'Missed'
+  return message.durationSeconds === null ? (
+    <>{status}</>
   ) : (
-    <>Missed</>
+    <>
+      {status} · {length(message.durationSeconds)}
+    </>
   )
 }
 

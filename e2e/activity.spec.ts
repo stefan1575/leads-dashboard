@@ -2,7 +2,8 @@ import { expect, test } from '@playwright/test'
 
 import { deliverCall } from './deliver'
 import { signInWith, waitForTheApp } from './sign-in'
-import { firstLink } from './where'
+import { fakePort, firstLink } from './where'
+import type { APIRequestContext } from '@playwright/test'
 
 test("staff open a client's Activity and play a call's recording", async ({
   page,
@@ -87,6 +88,22 @@ test("staff open a client's Activity and play a call's recording", async ({
       .first(),
   ).toBeVisible()
   await expect(page.getByText(/Answered · \d+:\d\d/).first()).toBeVisible()
+
+  // The company's newest text of the 30 days, as the call tracker has it, is there with its words.
+  const text = await newestText(
+    request,
+    companyId,
+    new Date(Date.now() - 30 * day),
+  )
+  await expect(
+    page
+      .getByRole('row')
+      .filter({
+        hasText: `${text.direction === 'inbound' ? 'In' : 'Out'} text`,
+      })
+      .filter({ hasText: `“${text.body}”` })
+      .first(),
+  ).toBeVisible()
   await page.screenshot({
     path: test.info().outputPath('activity.png'),
     fullPage: true,
@@ -137,3 +154,37 @@ test("staff open a client's Activity and play a call's recording", async ({
   expect(inside.status()).toBe(206)
   expect(inside.headers()['content-range']).toMatch(/^bytes 10-19\/\d+$/)
 })
+
+interface TrackerText {
+  direction: 'inbound' | 'outbound'
+  body: string
+  sentAt: string
+}
+
+/** The newest text the fake call tracker holds for a company since a time. */
+async function newestText(
+  request: APIRequestContext,
+  companyId: string,
+  since: Date,
+): Promise<TrackerText> {
+  const texts: Array<TrackerText> = []
+  for (let page = 1; ; page += 1) {
+    const res = await request.get(
+      `http://localhost:${String(fakePort)}/v1/texts`,
+      {
+        params: { company: companyId, since: since.toISOString(), page },
+        headers: { authorization: 'Bearer fake-api-key' },
+      },
+    )
+    expect(res.status()).toBe(200)
+    const body = (await res.json()) as {
+      data: Array<TrackerText>
+      hasMore: boolean
+    }
+    texts.push(...body.data)
+    if (!body.hasMore) break
+  }
+  const newest = texts.sort((a, b) => b.sentAt.localeCompare(a.sentAt))[0]
+  if (newest === undefined) throw new Error(`No texts for ${companyId}`)
+  return newest
+}
