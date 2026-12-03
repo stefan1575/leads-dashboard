@@ -3,11 +3,15 @@
 
 import { createHmac } from 'node:crypto'
 import { createServer } from 'node:http'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/pglite'
 import { PGlite } from '@electric-sql/pglite'
 
+import { getApp } from '#/server/app'
 import { createCallTracker } from '#/server/call-tracker'
 import { openDatabase, schema } from '#/server/db/database'
 import { keep } from '#/server/intake/deliveries'
@@ -126,6 +130,52 @@ const messageById = async (db: Database, id: string) =>
   db.select().from(schema.messages).where(eq(schema.messages.id, id))
 
 describe('the intake', () => {
+  test('an earlier webhook call uses the API version when it is listed late', async () => {
+    const { db, fake, poll } = await start()
+    const earlier = await fake.finishCall()
+    const later = await fake.finishCall()
+    later.finishedAt = new Date(
+      Date.parse(earlier.finishedAt) + 1000,
+    ).toISOString()
+    fake.world.calls.splice(fake.world.calls.indexOf(earlier), 1)
+    await poll()
+    expect((await messageById(db, later.id))[0]?.channel).toBe('api')
+    expect((await messageById(db, earlier.id))[0]?.channel).toBe('webhook')
+
+    earlier.contactName = 'Name From The Delayed API'
+    fake.world.calls.push(earlier)
+    await poll()
+
+    expect(await messageById(db, earlier.id)).toMatchObject([
+      { channel: 'api', contactName: 'Name From The Delayed API' },
+    ])
+  })
+
+  test('startup projects a webhook that was stored before intake was interrupted', async () => {
+    const { db, fake } = await start()
+    const call = await fake.finishCall()
+    const [webhook] = await db.select().from(schema.deliveries)
+    if (webhook === undefined) throw new Error('the fake sent no webhook')
+
+    const dataDir = await mkdtemp(join(tmpdir(), 'leads-review-'))
+    const interrupted = await openDatabase(dataDir)
+    await keep(interrupted, webhook)
+    await interrupted.$client.close()
+
+    vi.stubEnv('DATA_DIR', dataDir)
+    vi.stubEnv('CALL_TRACKER_POLL_SECONDS', '0')
+    try {
+      const { db: reopened } = await getApp()
+      try {
+        expect(await messageById(reopened, call.id)).toHaveLength(1)
+      } finally {
+        await reopened.$client.close()
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('reading the API keeps each answer as received and makes a Message of every call and text', async () => {
     const { db, fake, poll } = await start()
     await poll()

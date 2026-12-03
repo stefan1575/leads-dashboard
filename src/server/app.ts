@@ -9,6 +9,7 @@
 
 import { createCallTracker } from '#/server/call-tracker'
 import { openDatabase } from '#/server/db/database'
+import { projectWebhooks } from '#/server/intake/messages'
 import { pollOnce } from '#/server/intake/poll'
 import type { CallTracker } from '#/server/call-tracker'
 import type { Database } from '#/server/db/database'
@@ -22,6 +23,7 @@ export interface App {
 async function start(): Promise<App> {
   const env = process.env
   const db = await openDatabase(env.DATA_DIR ?? '.data')
+  await projectWebhooks(db)
   const callTracker = createCallTracker({
     baseUrl: env.CALL_TRACKER_URL ?? 'http://localhost:4010',
     apiKey: env.CALL_TRACKER_API_KEY ?? 'fake-api-key',

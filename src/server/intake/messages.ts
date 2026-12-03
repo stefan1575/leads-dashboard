@@ -5,6 +5,7 @@ import { and, asc, eq } from 'drizzle-orm'
 
 import { replaces } from '#/domain/message'
 import {
+  callSchema,
   callsPageSchema,
   textsPageSchema,
   webhookSchema,
@@ -75,6 +76,10 @@ export function messagesIn(delivery: Delivery): Array<NewMessage> {
     const webhook = webhookSchema.safeParse(body)
     return webhook.success ? [fromCall(webhook.data.call, delivery)] : []
   }
+  if (delivery.request.startsWith('GET /v1/calls/')) {
+    const call = callSchema.safeParse(body)
+    return call.success ? [fromCall(call.data, delivery)] : []
+  }
   if (
     delivery.request.startsWith('GET /v1/calls?') ||
     delivery.request === 'GET /v1/calls'
@@ -134,6 +139,26 @@ export async function deriveMessages(
   delivery: Delivery,
 ): Promise<void> {
   for (const message of messagesIn(delivery)) await takeMessage(db, message)
+}
+
+/**
+ * Derives the Message of every accepted webhook delivery again. A webhook is
+ * stored before its Message is made, so one stored just before the app stopped
+ * may have none yet; this runs as the app starts. A Message already there is
+ * kept unless this version should replace it, so running it again changes nothing.
+ */
+export async function projectWebhooks(db: Database): Promise<void> {
+  const webhooks = await db
+    .select()
+    .from(schema.deliveries)
+    .where(
+      and(
+        eq(schema.deliveries.channel, 'webhook'),
+        eq(schema.deliveries.accepted, true),
+      ),
+    )
+    .orderBy(asc(schema.deliveries.id))
+  for (const delivery of webhooks) await deriveMessages(db, delivery)
 }
 
 /** Throws away every Message and derives them again from the stored deliveries. */

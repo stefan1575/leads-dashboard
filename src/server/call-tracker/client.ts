@@ -16,6 +16,10 @@ export interface Answer {
   bytes: Uint8Array
 }
 
+/** Where one call is read from. */
+export const callPath = (callId: string): string =>
+  `/v1/calls/${encodeURIComponent(callId)}`
+
 /** Where a call's recording is read from. */
 export const recordingPath = (callId: string): string =>
   `/v1/recordings/${encodeURIComponent(callId)}`
@@ -27,6 +31,8 @@ export interface CallTracker {
   calls: (since: string | null, page: number) => Promise<Answer>
   /** Texts sent after `since`. */
   texts: (since: string | null, page: number) => Promise<Answer>
+  /** One call, by its id. */
+  call: (callId: string) => Promise<Answer>
   recording: (callId: string) => Promise<Answer>
 }
 
@@ -57,6 +63,7 @@ export function createCallTracker(options: CallTrackerOptions): CallTracker {
     numbers: () => read('/v1/numbers'),
     calls: (since, page) => read('/v1/calls', { since, page: String(page) }),
     texts: (since, page) => read('/v1/texts', { since, page: String(page) }),
+    call: (callId) => read(callPath(callId)),
     recording: (callId) => read(recordingPath(callId)),
   }
 }

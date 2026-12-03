@@ -1,6 +1,7 @@
 // A short account of what a delivery holds, for the Deliveries page.
 
 import {
+  callSchema,
   callsPageSchema,
   companiesSchema,
   numbersSchema,
@@ -52,6 +53,9 @@ export function describeDelivery(delivery: Delivery): Array<DeliveryItem> {
   }
   const webhook = webhookSchema.safeParse(body)
   if (webhook.success) return [call(webhook.data.call)]
+  const one = callSchema.safeParse(body)
+  if (one.success && delivery.request.startsWith('GET /v1/calls/'))
+    return [call(one.data)]
   const calls = callsPageSchema.safeParse(body)
   if (calls.success && delivery.request.startsWith('GET /v1/calls'))
     return calls.data.data.map(call)

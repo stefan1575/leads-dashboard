@@ -1,9 +1,10 @@
 // Reads the call tracker's API: its companies, numbers, calls and texts, each
 // answer kept exactly as received, and a copy of every recording the app lacks.
 
-import { and, desc, eq, isNull, max } from 'drizzle-orm'
+import { and, desc, eq, isNull, lte, max } from 'drizzle-orm'
 
 import {
+  callSchema,
   callsPageSchema,
   companiesSchema,
   numbersSchema,
@@ -87,18 +88,13 @@ export async function pollOnce(
   await keepAnswer(db, await callTracker.numbers(), numbersSchema)
 
   // Calls the API has already listed are not asked for again; a call only the webhook has sent is.
-  const [calls] = await db
-    .select({ since: max(schema.messages.finishedAt) })
-    .from(schema.messages)
-    .where(
-      and(eq(schema.messages.kind, 'call'), eq(schema.messages.channel, 'api')),
-    )
-  const callsSince = sinceAfter(calls?.since ?? null)
+  const callsSince = sinceAfter(await newestListedCall(db))
   await readPages(
     db,
     (page) => callTracker.calls(callsSince, page),
     callsPageSchema,
   )
+  await readWebhookCalls(db, callTracker)
 
   const [texts] = await db
     .select({ since: max(schema.messages.occurredAt) })
@@ -112,6 +108,49 @@ export async function pollOnce(
   )
 
   await copyRecordings(db, callTracker)
+}
+
+/** When the newest call the API has listed finished. */
+async function newestListedCall(db: Database): Promise<Date | null> {
+  const [calls] = await db
+    .select({ since: max(schema.messages.finishedAt) })
+    .from(schema.messages)
+    .where(
+      and(eq(schema.messages.kind, 'call'), eq(schema.messages.channel, 'api')),
+    )
+  return calls?.since ?? null
+}
+
+/**
+ * Asks the API for each call only the webhook has sent that finished before
+ * the newest call it has listed. The next listing starts after that one, so it
+ * would never bring these; the API's version of each is read by its id instead,
+ * and replaces the webhook's once the API has it. Every answer is kept.
+ */
+async function readWebhookCalls(
+  db: Database,
+  callTracker: CallTracker,
+): Promise<void> {
+  const newest = await newestListedCall(db)
+  if (newest === null) return
+  const behind = await db
+    .select({ id: schema.messages.id })
+    .from(schema.messages)
+    .where(
+      and(
+        eq(schema.messages.kind, 'call'),
+        eq(schema.messages.channel, 'webhook'),
+        lte(schema.messages.finishedAt, newest),
+      ),
+    )
+  for (const { id } of behind) {
+    const { kept, data } = await keepAnswer(
+      db,
+      await callTracker.call(id),
+      callSchema,
+    )
+    if (data !== null) await deriveMessages(db, kept)
+  }
 }
 
 /**
