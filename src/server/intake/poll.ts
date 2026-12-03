@@ -12,6 +12,8 @@ import {
   textsPageSchema,
 } from '#/server/call-tracker'
 import { schema } from '#/server/db/database'
+import { recordingGone } from '#/domain/recording'
+import { refusedRecordingAnswers } from '#/server/recordings/recordings'
 import { keep } from './deliveries'
 import { deriveMessages } from './messages'
 import type { Answer, CallTracker } from '#/server/call-tracker'
@@ -156,7 +158,9 @@ async function readWebhookCalls(
  * is the delivery that holds the recording's audio, kept exactly as received,
  * so a copy can't be left half made. One already received is used again;
  * otherwise it is asked for, and every answer is kept. One that isn't a
- * recording is kept as refused, and the recording is asked for again next time.
+ * recording is kept as refused, and the recording is asked for again next
+ * time, until the call tracker has said it is gone or kept answering with
+ * something that isn't one (see `recordingGone`): then it is asked for no more.
  */
 export async function copyRecordings(
   db: Database,
@@ -175,10 +179,14 @@ export async function copyRecordings(
         isNull(schema.recordings.callId),
       ),
     )
+  const refused = await refusedRecordingAnswers(
+    db,
+    missing.map(({ id }) => id),
+  )
   for (const { id } of missing) {
-    const deliveryId =
-      (await receivedRecording(db, id)) ??
-      (await askForRecording(db, callTracker, id))
+    const received = await receivedRecording(db, id)
+    if (received === null && recordingGone(refused.get(id) ?? [])) continue
+    const deliveryId = received ?? (await askForRecording(db, callTracker, id))
     if (deliveryId === null) continue
     await db
       .insert(schema.recordings)

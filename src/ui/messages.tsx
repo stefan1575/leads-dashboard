@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { Messages } from '#/server/functions/clients'
 
-const length = (seconds: number | null): string =>
+export const length = (seconds: number | null): string =>
   seconds === null
     ? ''
     : `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
@@ -17,6 +17,43 @@ export const pageSearch = (
 /** A link to another page of the list, labelled with what is passed. */
 export type PageLink = (page: number, label: string) => ReactNode
 
+/** Which calls and texts a page shows, of how many. */
+export function howMany({
+  total,
+  page,
+  pageSize,
+  shown,
+}: {
+  total: number
+  page: number
+  pageSize: number
+  shown: number
+}): string {
+  const first = (page - 1) * pageSize + 1
+  const last = first + shown - 1
+  return total > pageSize
+    ? `Calls and texts ${String(first)} to ${String(last)} of ${String(total)}, newest first.`
+    : `${String(total)} ${total === 1 ? 'call or text' : 'calls and texts'}.`
+}
+
+/** Links to the pages either side of this one, when there are any. */
+export function Pager({
+  list: { total, page, pageSize },
+  pageLink,
+}: {
+  list: Pick<Messages, 'total' | 'page' | 'pageSize'>
+  pageLink: PageLink
+}) {
+  const { newer, next } = pagerLinks(total, page, pageSize)
+  if (newer === null && next === null) return null
+  return (
+    <nav aria-label="Pages of calls and texts" className="flex gap-4 text-sm">
+      {newer === null ? null : pageLink(newer, 'Newer')}
+      {next === null ? null : pageLink(next, 'Next')}
+    </nav>
+  )
+}
+
 /** One page of calls and texts, newest first, with how many there are in all and links to the pages either side. */
 export function MessagesTable({
   list: { total, page, pageSize, messages },
@@ -27,16 +64,7 @@ export function MessagesTable({
   showCompany: boolean
   pageLink: PageLink
 }) {
-  const first = (page - 1) * pageSize + 1
-  const last = first + messages.length - 1
-  const { newer, next } = pagerLinks(total, page, pageSize)
-  const pager =
-    newer !== null || next !== null ? (
-      <nav aria-label="Pages of calls and texts" className="flex gap-4 text-sm">
-        {newer === null ? null : pageLink(newer, 'Newer')}
-        {next === null ? null : pageLink(next, 'Next')}
-      </nav>
-    ) : null
+  const pager = <Pager list={{ total, page, pageSize }} pageLink={pageLink} />
   if (messages.length === 0)
     return (
       <div className="space-y-2">
@@ -47,9 +75,7 @@ export function MessagesTable({
   return (
     <div className="space-y-2">
       <p className="text-sm text-neutral-600">
-        {total > pageSize
-          ? `Calls and texts ${String(first)} to ${String(last)} of ${String(total)}, newest first.`
-          : `${String(total)} ${total === 1 ? 'call or text' : 'calls and texts'}.`}
+        {howMany({ total, page, pageSize, shown: messages.length })}
       </p>
       <table className="w-full table-fixed border-collapse rounded bg-white text-left text-sm shadow-sm">
         <thead className="border-b border-neutral-200 text-xs uppercase text-neutral-500">

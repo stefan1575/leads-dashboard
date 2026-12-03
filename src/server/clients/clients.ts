@@ -9,6 +9,8 @@ import { clientName } from '#/domain/client'
 import { companiesSchema } from '#/server/call-tracker'
 import { schema } from '#/server/db/database'
 import { bodyText } from '#/server/intake/deliveries'
+import { recordingStates } from '#/server/recordings/recordings'
+import type { RecordingState } from '#/domain/recording'
 import type { SwitcherClient } from '#/domain/client'
 import type { Database } from '#/server/db/database'
 
@@ -306,6 +308,8 @@ export interface MessageRow {
   status: 'answered' | 'missed' | null
   durationSeconds: number | null
   body: string | null
+  /** A call's recording; `none` for a text. */
+  recording: RecordingState
   companyId: string
   companyName: string
 }
@@ -352,6 +356,10 @@ export async function messagesOf(
     .limit(limit)
     .offset(offset)
   const names = await companyNames(db)
+  const recordings = await recordingStates(
+    db,
+    rows.map(({ message }) => message),
+  )
   return {
     total: total?.n ?? 0,
     messages: rows.map(({ message }) => ({
@@ -366,6 +374,7 @@ export async function messagesOf(
       status: message.status,
       durationSeconds: message.durationSeconds,
       body: message.body,
+      recording: recordings.get(message.id) ?? 'none',
       companyId: message.companyId,
       companyName: names.get(message.companyId) ?? message.companyId,
     })),

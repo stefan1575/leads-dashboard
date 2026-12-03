@@ -17,8 +17,10 @@ import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as UnassignedRouteImport } from './routes/unassigned'
 import { Route as ClientClientIdRouteRouteImport } from './routes/client/$clientId/route'
+import { Route as ApiRecordingsCallIdRouteImport } from './routes/api/recordings/$callId'
 import { Route as ApiWebhooksCallTrackerRouteImport } from './routes/api/webhooks/call-tracker'
 import { Route as ClientClientIdIndexRouteImport } from './routes/client/$clientId/index'
+import { Route as ClientClientIdActivityRouteImport } from './routes/client/$clientId/activity'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -60,6 +62,11 @@ const ClientClientIdRouteRoute = ClientClientIdRouteRouteImport.update({
   path: '/client/$clientId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRecordingsCallIdRoute = ApiRecordingsCallIdRouteImport.update({
+  id: '/api/recordings/$callId',
+  path: '/api/recordings/$callId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksCallTrackerRoute = ApiWebhooksCallTrackerRouteImport.update({
   id: '/api/webhooks/call-tracker',
   path: '/api/webhooks/call-tracker',
@@ -68,6 +75,11 @@ const ApiWebhooksCallTrackerRoute = ApiWebhooksCallTrackerRouteImport.update({
 const ClientClientIdIndexRoute = ClientClientIdIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => ClientClientIdRouteRoute,
+} as any)
+const ClientClientIdActivityRoute = ClientClientIdActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
   getParentRoute: () => ClientClientIdRouteRoute,
 } as any)
 
@@ -80,7 +92,9 @@ export interface FileRoutesByFullPath {
   '/staff': typeof StaffRoute
   '/unassigned': typeof UnassignedRoute
   '/client/$clientId': typeof ClientClientIdRouteRouteWithChildren
+  '/api/recordings/$callId': typeof ApiRecordingsCallIdRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
+  '/client/$clientId/activity': typeof ClientClientIdActivityRoute
   '/client/$clientId/': typeof ClientClientIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -91,7 +105,9 @@ export interface FileRoutesByTo {
   '/sign-in': typeof SignInRoute
   '/staff': typeof StaffRoute
   '/unassigned': typeof UnassignedRoute
+  '/api/recordings/$callId': typeof ApiRecordingsCallIdRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
+  '/client/$clientId/activity': typeof ClientClientIdActivityRoute
   '/client/$clientId': typeof ClientClientIdIndexRoute
 }
 export interface FileRoutesById {
@@ -104,7 +120,9 @@ export interface FileRoutesById {
   '/staff': typeof StaffRoute
   '/unassigned': typeof UnassignedRoute
   '/client/$clientId': typeof ClientClientIdRouteRouteWithChildren
+  '/api/recordings/$callId': typeof ApiRecordingsCallIdRoute
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
+  '/client/$clientId/activity': typeof ClientClientIdActivityRoute
   '/client/$clientId/': typeof ClientClientIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -118,7 +136,9 @@ export interface FileRouteTypes {
     | '/staff'
     | '/unassigned'
     | '/client/$clientId'
+    | '/api/recordings/$callId'
     | '/api/webhooks/call-tracker'
+    | '/client/$clientId/activity'
     | '/client/$clientId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -129,7 +149,9 @@ export interface FileRouteTypes {
     | '/sign-in'
     | '/staff'
     | '/unassigned'
+    | '/api/recordings/$callId'
     | '/api/webhooks/call-tracker'
+    | '/client/$clientId/activity'
     | '/client/$clientId'
   id:
     | '__root__'
@@ -141,7 +163,9 @@ export interface FileRouteTypes {
     | '/staff'
     | '/unassigned'
     | '/client/$clientId'
+    | '/api/recordings/$callId'
     | '/api/webhooks/call-tracker'
+    | '/client/$clientId/activity'
     | '/client/$clientId/'
   fileRoutesById: FileRoutesById
 }
@@ -154,6 +178,7 @@ export interface RootRouteChildren {
   StaffRoute: typeof StaffRoute
   UnassignedRoute: typeof UnassignedRoute
   ClientClientIdRouteRoute: typeof ClientClientIdRouteRouteWithChildren
+  ApiRecordingsCallIdRoute: typeof ApiRecordingsCallIdRoute
   ApiWebhooksCallTrackerRoute: typeof ApiWebhooksCallTrackerRoute
 }
 
@@ -215,6 +240,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientClientIdRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/recordings/$callId': {
+      id: '/api/recordings/$callId'
+      path: '/api/recordings/$callId'
+      fullPath: '/api/recordings/$callId'
+      preLoaderRoute: typeof ApiRecordingsCallIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/call-tracker': {
       id: '/api/webhooks/call-tracker'
       path: '/api/webhooks/call-tracker'
@@ -229,14 +261,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientClientIdIndexRouteImport
       parentRoute: typeof ClientClientIdRouteRoute
     }
+    '/client/$clientId/activity': {
+      id: '/client/$clientId/activity'
+      path: '/activity'
+      fullPath: '/client/$clientId/activity'
+      preLoaderRoute: typeof ClientClientIdActivityRouteImport
+      parentRoute: typeof ClientClientIdRouteRoute
+    }
   }
 }
 
 interface ClientClientIdRouteRouteChildren {
+  ClientClientIdActivityRoute: typeof ClientClientIdActivityRoute
   ClientClientIdIndexRoute: typeof ClientClientIdIndexRoute
 }
 
 const ClientClientIdRouteRouteChildren: ClientClientIdRouteRouteChildren = {
+  ClientClientIdActivityRoute: ClientClientIdActivityRoute,
   ClientClientIdIndexRoute: ClientClientIdIndexRoute,
 }
 
@@ -252,6 +293,7 @@ const rootRouteChildren: RootRouteChildren = {
   StaffRoute: StaffRoute,
   UnassignedRoute: UnassignedRoute,
   ClientClientIdRouteRoute: ClientClientIdRouteRouteWithChildren,
+  ApiRecordingsCallIdRoute: ApiRecordingsCallIdRoute,
   ApiWebhooksCallTrackerRoute: ApiWebhooksCallTrackerRoute,
 }
 export const routeTree = rootRouteImport

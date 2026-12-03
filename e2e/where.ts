@@ -23,6 +23,7 @@ export const firstStaff = [
   'clients@example.test',
   'unassigned@example.test',
   'past-the-end@example.test',
+  'activity@example.test',
 ] as const
 
 export function firstLink(email: (typeof firstStaff)[number]): string {

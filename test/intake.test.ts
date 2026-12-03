@@ -22,6 +22,8 @@ import {
 import { deriveMessages, rebuildMessages } from '#/server/intake/messages'
 import { pollOnce } from '#/server/intake/poll'
 import { receiveWebhook } from '#/server/intake/webhook'
+import { messagesOf } from '#/server/clients/clients'
+import { unreadableTries } from '#/domain/recording'
 import { recordingFor } from '../fake/call-tracker/recording.ts'
 import { createFake } from '../fake/call-tracker/fake.ts'
 import type { AddressInfo } from 'node:net'
@@ -441,23 +443,107 @@ describe('the intake', () => {
     }
   })
 
-  test('a recording the API refuses is kept as a refused delivery, and asked for again next time', async () => {
+  test('a recording the call tracker no longer has is asked for once, and its call says it is gone', async () => {
     const { db, fake, poll } = await start()
     fake.switches.recordingGone = true
     await poll()
     const recorded = fake.world.calls.filter((c) => c.hasRecording)
+    const asked = async () =>
+      (await db.select().from(schema.deliveries)).filter((d) =>
+        d.request.startsWith('GET /v1/recordings/'),
+      )
+    const first = await asked()
+    expect(first.map((d) => d.request).sort()).toEqual(
+      recorded.map((c) => `GET /v1/recordings/${c.id}`).sort(),
+    )
+    expect(first.every((d) => !d.accepted && d.httpStatus === 404)).toBe(true)
+    expect(await recordings(db)).toEqual([])
+
+    await poll()
+    expect(await asked()).toHaveLength(first.length)
+    const { messages } = await messagesOf(db, 'unassigned', { limit: 10_000 })
+    const states = new Set(
+      messages.filter((m) => m.kind === 'call').map((m) => m.recording),
+    )
+    expect(
+      messages
+        .filter((m) => recorded.some((c) => c.id === m.id))
+        .every((m) => m.recording === 'gone'),
+    ).toBe(true)
+    expect(states).toEqual(new Set(['gone', 'none']))
+  })
+
+  test('a recording refused while the API as a whole is refusing is asked for again, and copied once it answers', async () => {
+    const db = await freshDatabase()
+    const fake = createFake({
+      seed: 7,
+      apiKey,
+      webhookUrl: null,
+      webhookSecret: secret,
+    })
+    const real = createCallTracker({
+      baseUrl: await listen(createServer(fake.handle)),
+      apiKey,
+    })
+    let limited = true
+    const callTracker = {
+      ...real,
+      recording: async (callId: string) =>
+        limited
+          ? {
+              ...(await real.recording(callId)),
+              status: 429,
+              contentType: 'application/json',
+              bytes: new TextEncoder().encode('{"error":"slow down"}'),
+            }
+          : real.recording(callId),
+    }
+    for (let i = 0; i < 4; i += 1) await pollOnce(db, callTracker)
+    const recorded = fake.world.calls.filter((c) => c.hasRecording)
+    const { messages } = await messagesOf(db, 'unassigned', { limit: 10_000 })
+    expect(
+      messages
+        .filter((m) => recorded.some((c) => c.id === m.id))
+        .every((m) => m.recording === 'waiting'),
+    ).toBe(true)
+
+    limited = false
+    await pollOnce(db, callTracker)
+    expect(await recordings(db)).toHaveLength(recorded.length)
+    const after = await messagesOf(db, 'unassigned', { limit: 10_000 })
+    expect(
+      after.messages
+        .filter((m) => recorded.some((c) => c.id === m.id))
+        .every((m) => m.recording === 'copied'),
+    ).toBe(true)
+  })
+
+  test('a recording answered with something that is not audio is asked for a few times, then no more', async () => {
+    const db = await freshDatabase()
+    const fake = createFake({
+      seed: 7,
+      apiKey,
+      webhookUrl: null,
+      webhookSecret: secret,
+    })
+    const real = createCallTracker({
+      baseUrl: await listen(createServer(fake.handle)),
+      apiKey,
+    })
+    const callTracker = {
+      ...real,
+      recording: async (callId: string) => ({
+        ...(await real.recording(callId)),
+        contentType: 'text/html',
+      }),
+    }
+    for (let i = 0; i < unreadableTries + 2; i += 1)
+      await pollOnce(db, callTracker)
+    const recorded = fake.world.calls.filter((c) => c.hasRecording)
     const asked = (await db.select().from(schema.deliveries)).filter((d) =>
       d.request.startsWith('GET /v1/recordings/'),
     )
-    expect(asked.map((d) => d.request).sort()).toEqual(
-      recorded.map((c) => `GET /v1/recordings/${c.id}`).sort(),
-    )
-    expect(asked.every((d) => !d.accepted && d.httpStatus === 404)).toBe(true)
-    expect(await recordings(db)).toEqual([])
-
-    fake.switches.recordingGone = false
-    await poll()
-    expect(await recordings(db)).toHaveLength(recorded.length)
+    expect(asked).toHaveLength(recorded.length * unreadableTries)
   })
 
   test('a recording already received is kept when the copy was cut short, even once the API no longer has it', async () => {

@@ -15,7 +15,10 @@ const agencyPages = [
 ] as const
 
 /** A client's pages, in the sidebar when that client is picked. */
-const clientPages = [{ to: '/client/$clientId', label: 'Overview' }] as const
+const clientPages = [
+  { to: '/client/$clientId', label: 'Overview' },
+  { to: '/client/$clientId/activity', label: 'Activity' },
+] as const
 
 const pageLink =
   'block rounded px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100'
