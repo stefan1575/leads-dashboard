@@ -255,6 +255,31 @@ describe('the intake', () => {
     expect(kept[0]?.contactNumber).toBe(gone.contactNumber)
   })
 
+  test('a text sent at the same moment as the last one read is picked up by the next read', async () => {
+    const db = await openDatabase('memory')
+    const fake = createFake({
+      seed: 1,
+      apiKey,
+      webhookUrl: null,
+      webhookSecret: secret,
+      clock: () => new Date('2026-12-01T00:00:00.000Z'),
+    })
+    fake.world.calls.length = 0
+    fake.world.texts.length = 0
+    const callTracker = createCallTracker({
+      baseUrl: await listen(createServer(fake.handle)),
+      apiKey,
+    })
+    const first = fake.sendText()
+    await pollOnce(db, callTracker)
+    const next = fake.sendText()
+    expect(next.sentAt).toBe(first.sentAt)
+    await pollOnce(db, callTracker)
+
+    const ids = (await db.select().from(schema.messages)).map((m) => m.id)
+    expect(ids.sort()).toEqual([first.id, next.id].sort())
+  })
+
   test('each recording is copied into the app, byte for byte', async () => {
     const { db, fake, poll } = await start()
     await poll()

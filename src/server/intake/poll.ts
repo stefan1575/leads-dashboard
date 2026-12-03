@@ -68,8 +68,14 @@ async function readPages(
   }
 }
 
-const iso = (date: Date | null): string | null =>
-  date === null ? null : date.toISOString()
+/**
+ * Where to read from next, given the newest time already read. The API lists
+ * only what is strictly after `since`, and more can still arrive at that same
+ * millisecond, so the next read starts a millisecond earlier. What is read
+ * twice is one Message, kept by its id.
+ */
+const sinceAfter = (newest: Date | null): string | null =>
+  newest === null ? null : new Date(newest.getTime() - 1).toISOString()
 
 export async function pollOnce(
   db: Database,
@@ -85,7 +91,7 @@ export async function pollOnce(
     .where(
       and(eq(schema.messages.kind, 'call'), eq(schema.messages.channel, 'api')),
     )
-  const callsSince = iso(calls?.since ?? null)
+  const callsSince = sinceAfter(calls?.since ?? null)
   await readPages(
     db,
     (page) => callTracker.calls(callsSince, page),
@@ -96,7 +102,7 @@ export async function pollOnce(
     .select({ since: max(schema.messages.occurredAt) })
     .from(schema.messages)
     .where(eq(schema.messages.kind, 'text'))
-  const textsSince = iso(texts?.since ?? null)
+  const textsSince = sinceAfter(texts?.since ?? null)
   await readPages(
     db,
     (page) => callTracker.texts(textsSince, page),
