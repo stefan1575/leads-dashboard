@@ -1,4 +1,4 @@
-import { pageNumber } from '#/domain/client'
+import { pageNumber, pagerLinks } from '#/domain/client'
 import type { ReactNode } from 'react'
 
 import type { Messages } from '#/server/functions/clients'
@@ -29,11 +29,12 @@ export function MessagesTable({
 }) {
   const first = (page - 1) * pageSize + 1
   const last = first + messages.length - 1
+  const { newer, next } = pagerLinks(total, page, pageSize)
   const pager =
-    total > pageSize ? (
+    newer !== null || next !== null ? (
       <nav aria-label="Pages of calls and texts" className="flex gap-4 text-sm">
-        {page > 1 ? pageLink(page - 1, 'Newer') : null}
-        {last < total ? pageLink(page + 1, 'Next') : null}
+        {newer === null ? null : pageLink(newer, 'Newer')}
+        {next === null ? null : pageLink(next, 'Next')}
       </nav>
     ) : null
   if (messages.length === 0)

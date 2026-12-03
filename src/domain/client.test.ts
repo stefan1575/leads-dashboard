@@ -5,6 +5,7 @@ import {
   clientName,
   nameMatches,
   pageNumber,
+  pagerLinks,
   periodStart,
   switcherGroups,
 } from './client'
@@ -79,5 +80,21 @@ describe('a page number', () => {
     expect([0, -2, 1.5, '2', undefined].map(pageNumber)).toEqual([
       1, 1, 1, 1, 1,
     ])
+  })
+})
+
+describe('pagerLinks', () => {
+  it('links nowhere when one page holds them all', () => {
+    expect(pagerLinks(3, 1, 200)).toEqual({ newer: null, next: null })
+  })
+  it('links to the next page while more remain', () => {
+    expect(pagerLinks(201, 1, 200)).toEqual({ newer: null, next: 2 })
+    expect(pagerLinks(401, 2, 200)).toEqual({ newer: 1, next: 3 })
+    expect(pagerLinks(201, 2, 200)).toEqual({ newer: 1, next: null })
+  })
+  it('links a page past the end back to the last page with any', () => {
+    expect(pagerLinks(150, 2, 200)).toEqual({ newer: 1, next: null })
+    expect(pagerLinks(450, 9, 200)).toEqual({ newer: 3, next: null })
+    expect(pagerLinks(0, 4, 200)).toEqual({ newer: 1, next: null })
   })
 })

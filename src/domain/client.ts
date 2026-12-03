@@ -83,3 +83,20 @@ export const pageSize = 200
 /** Which page of a list was asked for: a whole number from 1, else the first. */
 export const pageNumber = (asked: unknown): number =>
   typeof asked === 'number' && Number.isInteger(asked) && asked >= 1 ? asked : 1
+
+/**
+ * The pages a list links to from page `page` of `total` messages: the newer
+ * one, and the next. A page past the end, which a list that shrank since its
+ * link was made can ask for, links back to the last page that has any.
+ */
+export function pagerLinks(
+  total: number,
+  page: number,
+  size: number = pageSize,
+): { newer: number | null; next: number | null } {
+  const lastPage = Math.max(1, Math.ceil(total / size))
+  return {
+    newer: page > 1 ? Math.min(page - 1, lastPage) : null,
+    next: page < lastPage ? page + 1 : null,
+  }
+}
