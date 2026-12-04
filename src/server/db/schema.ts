@@ -8,13 +8,16 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
+import type { SetupHistoryField, SetupValue } from '#/domain/setup'
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => 'bytea',
@@ -137,7 +140,11 @@ export const sessions = pgTable('sessions', {
   }).notNull(),
 })
 
-/** The agency's clients. A client is never deleted: one the agency no longer serves is marked inactive. */
+/**
+ * The agency's clients and their business details. A client is never deleted:
+ * one the agency no longer serves is marked inactive. Part of a client's
+ * setup: only `writeSetup` writes it, and every change is in `setup_history`.
+ */
 export const clients = pgTable(
   'clients',
   {
@@ -145,6 +152,16 @@ export const clients = pgTable(
     /** Trimmed, with single spaces; no two clients share a name, whatever the case. */
     name: text('name').notNull(),
     active: boolean('active').notNull().default(true),
+    /** What the business does, e.g. Plumbing. */
+    trade: text('trade').notNull().default(''),
+    /** Where it works, e.g. North Austin and Round Rock. */
+    serviceArea: text('service_area').notNull().default(''),
+    /** Its websites, in the order given. */
+    sites: text('sites')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    ownerName: text('owner_name').notNull().default(''),
     addedAt: timestamp('added_at', { withTimezone: true, mode: 'date' })
       .notNull()
       .defaultNow(),
@@ -191,4 +208,56 @@ export const leads = pgTable(
       .defaultNow(),
   },
   (t) => [uniqueIndex('leads_client_number').on(t.clientId, t.number)],
+)
+
+/**
+ * What staff type by hand about each of a client's tracking numbers: where it
+ * is shown and which number it rings. The numbers themselves are the call
+ * tracker's, read from its newest list, and never typed in. Part of a
+ * client's setup: only `writeSetup` writes it.
+ */
+export const numberSetup = pgTable(
+  'number_setup',
+  {
+    clientId: integer('client_id')
+      .notNull()
+      .references(() => clients.id),
+    /** The call tracker's own id for the number. */
+    numberId: text('number_id').notNull(),
+    /** Each place the number is shown, e.g. Google Ads, Truck wrap. */
+    shownWhere: text('shown_where')
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** The number it rings, in E.164 when it reads as one; empty when not given. */
+    ringsTo: text('rings_to').notNull().default(''),
+  },
+  (t) => [primaryKey({ columns: [t.clientId, t.numberId] })],
+)
+
+/**
+ * Every change to a client's setup: who made it, when, and the value before
+ * and after. Written only by `writeSetup`, in the same transaction as the
+ * change; the database refuses to change or delete a row here.
+ */
+export const setupHistory = pgTable(
+  'setup_history',
+  {
+    id: serial('id').primaryKey(),
+    clientId: integer('client_id')
+      .notNull()
+      .references(() => clients.id),
+    at: timestamp('at', { withTimezone: true, mode: 'date' }).notNull(),
+    /** Who made it; null for a change made outside the app's pages. */
+    by: integer('by').references(() => staff.id),
+    /** Which part of the setup, e.g. `name` or `shownWhere`. */
+    field: text('field').$type<SetupHistoryField>().notNull(),
+    /** For a number's part: the call tracker's id for it, and the number as it was then. */
+    numberId: text('number_id'),
+    number: text('number'),
+    /** Null before: the client was added. */
+    before: jsonb('before').$type<SetupValue>(),
+    after: jsonb('after').$type<SetupValue>().notNull(),
+  },
+  (t) => [index('setup_history_client').on(t.clientId, t.at)],
 )

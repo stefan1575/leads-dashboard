@@ -103,10 +103,12 @@ describe('a client', () => {
   test('is added active, renamed and marked inactive', async () => {
     const db = await freshDatabase()
     const id = await added(db, '  Acme   Roofing ')
-    expect(await renameClient(db, id, 'Acme Roofing & Gutters')).toEqual({
+    expect(
+      await renameClient(db, { id, name: 'Acme Roofing & Gutters', by: null }),
+    ).toEqual({
       done: true,
     })
-    await setClientActive(db, id, false)
+    await setClientActive(db, { id, active: false, by: null })
     expect(await listClients(db)).toMatchObject([
       { id, name: 'Acme Roofing & Gutters', active: false },
     ])
@@ -126,11 +128,15 @@ describe('a client', () => {
       done: false,
       problem: 'Give the client a name',
     })
-    expect(await renameClient(db, second, 'ACME ROOFING')).toMatchObject({
+    expect(
+      await renameClient(db, { id: second, name: 'ACME ROOFING', by: null }),
+    ).toMatchObject({
       done: false,
     })
     // Its own name, in another case, is fine.
-    expect(await renameClient(db, first, 'ACME Roofing')).toEqual({
+    expect(
+      await renameClient(db, { id: first, name: 'ACME Roofing', by: null }),
+    ).toEqual({
       done: true,
     })
   })
@@ -183,7 +189,7 @@ describe('linking a company', () => {
     const db = await withCompanies()
     const acme = await added(db, 'Acme Roofing')
     await linkCompany(db, { companyId: 'co-1', clientId: acme, linkedBy: null })
-    await setClientActive(db, acme, false)
+    await setClientActive(db, { id: acme, active: false, by: null })
     expect(await ids(db, { clientId: acme })).toEqual(['t-1', 't-2'])
   })
 })

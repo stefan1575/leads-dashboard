@@ -40,7 +40,13 @@ export const trackingNumberSchema = z.object({
   companyId: z.string(),
   number: z.string(),
   source: z.string(),
+  /**
+   * Whether the number still takes calls. A list kept before the call
+   * tracker said so listed only numbers that did.
+   */
+  active: z.boolean().default(true),
 })
+export type TrackingNumber = z.infer<typeof trackingNumberSchema>
 
 const page = <T extends z.ZodType>(item: T) =>
   z.object({ data: z.array(item), page: z.number(), hasMore: z.boolean() })

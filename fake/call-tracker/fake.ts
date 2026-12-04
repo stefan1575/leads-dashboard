@@ -81,9 +81,7 @@ export function createFake(options: FakeOptions): Fake {
   const pickPerson = (allowNew: boolean): Person => {
     if (allowNew && random.chance(0.3)) {
       const company = random.pick(world.companies)
-      const trackingNumber = world.numbers.find(
-        (n) => n.companyId === company.id,
-      )
+      const trackingNumber = world.inUse.find((n) => n.companyId === company.id)
       if (trackingNumber !== undefined) {
         const prefix = trackingNumber.number.slice(0, -3)
         const taken = new Set([
@@ -137,7 +135,7 @@ export function createFake(options: FakeOptions): Fake {
     const direction: Direction = random.chance(0.2) ? 'outbound' : 'inbound'
     const status = random.chance(0.6) ? 'answered' : 'missed'
     const finishedAt = clock().getTime()
-    const recorder = new Recorder(random, world.numbers)
+    const recorder = new Recorder(random, world.inUse)
     recorder.call(person, direction, status, finishedAt)
     const [draft] = recorder.finish().calls
     if (draft === undefined) throw new Error('no call was made')
@@ -158,7 +156,7 @@ export function createFake(options: FakeOptions): Fake {
   const sendText = (): Text => {
     const person = pickPerson(true)
     const direction: Direction = random.chance(0.3) ? 'outbound' : 'inbound'
-    const recorder = new Recorder(random, world.numbers)
+    const recorder = new Recorder(random, world.inUse)
     recorder.text(person, direction, clock().getTime())
     const [draft] = recorder.finish().texts
     if (draft === undefined) throw new Error('no text was sent')

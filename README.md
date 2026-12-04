@@ -9,3 +9,4 @@ Every lead of every client in one place, for the agency's staff: who reached out
 - `node check.mjs` is the one check: install, format, types, lint, unit tests, build and browser tests, stopping at the first failure. CI runs the same command.
 - `npm run proof -- <label> <png files...>` publishes screenshots for a PR.
 - `npm run fake` starts a fake call tracker on port 4010 that makes up companies, numbers, calls, texts and recordings. Its settings and its switches for breaking one part at a time are listed at the top of `fake/call-tracker/main.ts`.
+- A client's setup (its business details, and where each of its numbers is shown and what it rings) is written only by `writeSetup` in `src/server/setup/write.ts`, which records every change in the client's History; lint fails any other code that writes those tables, and the database refuses to rewrite the History. Its numbers are the call tracker's newest list and are never typed in.

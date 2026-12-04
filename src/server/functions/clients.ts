@@ -65,15 +65,17 @@ export const addNewClient = createServerFn({ method: 'POST' })
 export const renameAClient = createServerFn({ method: 'POST' })
   .validator(z.object({ id: z.number().int(), name: z.string() }))
   .handler(async ({ data }): Promise<Change> => {
+    const by = await signedInStaff()
     const { db } = await getApp()
-    return renameClient(db, data.id, data.name)
+    return renameClient(db, { id: data.id, name: data.name, by: by.id })
   })
 
 export const setAClientActive = createServerFn({ method: 'POST' })
   .validator(z.object({ id: z.number().int(), active: z.boolean() }))
   .handler(async ({ data }): Promise<void> => {
+    const by = await signedInStaff()
     const { db } = await getApp()
-    await setClientActive(db, data.id, data.active)
+    await setClientActive(db, { id: data.id, active: data.active, by: by.id })
   })
 
 /** The call tracker's companies, each with its client. */

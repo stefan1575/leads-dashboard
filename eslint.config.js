@@ -175,6 +175,112 @@ const importPaths = {
   },
 }
 
+/** The tables of a client's setup, by their names in the schema and in the database. */
+const setupTables = ['clients', 'numberSetup', 'setupHistory']
+const setupTableNames = ['clients', 'number_setup', 'setup_history']
+const setupWriter = 'src/server/setup/write.ts'
+const setupMessage = `Only writeSetup, in ${setupWriter}, writes a client's setup, so every change is in its history.`
+const setupSql = new RegExp(
+  String.raw`\b(insert\s+into|update|delete\s+from|truncate(\s+table)?|alter\s+table|drop\s+table)\s+(only\s+)?("?public"?\s*\.\s*)?"?(${setupTableNames.join('|')})\b`,
+  'i',
+)
+
+/**
+ * The names a table given to a write may have: its own, and, followed back
+ * through renaming imports, aliases and destructuring, the ones it was given
+ * under.
+ * @param {import('estree').Node} node
+ * @param {import('eslint').Scope.Scope} scope
+ * @param {number} depth
+ * @returns {string[]}
+ */
+function tableNames(node, scope, depth) {
+  if (node.type === 'MemberExpression')
+    return node.property.type === 'Identifier'
+      ? [node.property.name]
+      : node.property.type === 'Literal' &&
+          typeof node.property.value === 'string'
+        ? [node.property.value]
+        : []
+  if (node.type !== 'Identifier') return []
+  const names = [node.name]
+  if (depth > 8) return names
+  /** @type {import('eslint').Scope.Scope | null} */
+  let at = scope
+  /** @type {import('eslint').Scope.Variable | undefined} */
+  let variable
+  while (at !== null && variable === undefined) {
+    variable = at.set.get(node.name)
+    at = at.upper
+  }
+  for (const def of variable?.defs ?? []) {
+    if (
+      def.type === 'ImportBinding' &&
+      def.node.type === 'ImportSpecifier' &&
+      def.node.imported.type === 'Identifier'
+    )
+      names.push(def.node.imported.name)
+    if (def.type !== 'Variable') continue
+    const declarator = def.node
+    if (declarator.id.type === 'Identifier' && declarator.init)
+      names.push(...tableNames(declarator.init, scope, depth + 1))
+    if (declarator.id.type === 'ObjectPattern')
+      for (const property of declarator.id.properties)
+        if (
+          property.type === 'Property' &&
+          property.value.type === 'Identifier' &&
+          property.value.name === node.name &&
+          property.key.type === 'Identifier'
+        )
+          names.push(property.key.name)
+  }
+  return names
+}
+
+/**
+ * Every change to a client's setup is in its history: only `writeSetup`
+ * writes its tables. This fails any other code that writes them, through
+ * Drizzle (`insert`, `update` or `delete` given one of them) or in SQL.
+ * @type {import('eslint').Rule.RuleModule}
+ */
+const setupWrites = {
+  meta: { type: 'problem', schema: [] },
+  create(context) {
+    /** @param {import('estree').Node} node @param {string} text */
+    const checkText = (node, text) => {
+      if (setupSql.test(text)) context.report({ node, message: setupMessage })
+    }
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        const method =
+          callee.type === 'MemberExpression' &&
+          callee.property.type === 'Identifier'
+            ? callee.property.name
+            : callee.type === 'Identifier'
+              ? callee.name
+              : null
+        if (method === null || !['insert', 'update', 'delete'].includes(method))
+          return
+        const [table] = node.arguments
+        if (
+          table !== undefined &&
+          tableNames(table, context.sourceCode.getScope(node), 0).some((name) =>
+            setupTables.includes(name),
+          )
+        )
+          context.report({ node, message: setupMessage })
+      },
+      Literal(node) {
+        if (typeof node.value === 'string') checkText(node, node.value)
+      },
+      TemplateLiteral(node) {
+        checkText(node, node.quasis.map((q) => q.value.cooked ?? '').join(' '))
+      },
+    }
+  },
+}
+
 /** @param {Array<{ group: string[], message: string }>} patterns */
 const restrictImports = (patterns) => ({
   'no-restricted-imports': ['error', { patterns }],
@@ -264,7 +370,11 @@ export default [
   ...tanstackConfig,
   ...tseslint.configs.strictTypeChecked,
   {
-    plugins: { boundaries: { rules: { 'import-paths': importPaths } } },
+    plugins: {
+      boundaries: {
+        rules: { 'import-paths': importPaths, 'setup-writes': setupWrites },
+      },
+    },
     languageOptions: {
       parserOptions: { project: true, tsconfigRootDir: import.meta.dirname },
     },
@@ -284,6 +394,7 @@ export default [
         },
       ],
       'pnpm/json-enforce-catalog': 'off',
+      'boundaries/setup-writes': 'error',
       // TanStack Router sends a request elsewhere by throwing its `redirect()`,
       // and shows a page's not-found screen by throwing its `notFound()`.
       '@typescript-eslint/only-throw-error': [
@@ -340,6 +451,16 @@ export default [
         },
       ],
     },
+  },
+  {
+    // writeSetup itself; the test that shows the database refuses to rewrite
+    // a client's history; and lint's own tests, whose code is only text.
+    files: [
+      setupWriter,
+      'test/setup-history-kept.test.ts',
+      'test/lint.test.ts',
+    ],
+    rules: { 'boundaries/setup-writes': 'off' },
   },
   {
     ignores: [...gitIgnored, 'src/routeTree.gen.ts', 'drizzle'],

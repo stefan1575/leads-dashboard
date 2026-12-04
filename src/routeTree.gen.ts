@@ -22,6 +22,7 @@ import { Route as ApiWebhooksCallTrackerRouteImport } from './routes/api/webhook
 import { Route as ClientClientIdIndexRouteImport } from './routes/client/$clientId/index'
 import { Route as ClientClientIdActivityRouteImport } from './routes/client/$clientId/activity'
 import { Route as ClientClientIdOverviewRouteImport } from './routes/client/$clientId/overview'
+import { Route as ClientClientIdSetupRouteImport } from './routes/client/$clientId/setup'
 import { Route as ClientClientIdLeadLeadIdRouteImport } from './routes/client/$clientId/lead/$leadId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -89,6 +90,11 @@ const ClientClientIdOverviewRoute = ClientClientIdOverviewRouteImport.update({
   path: '/overview',
   getParentRoute: () => ClientClientIdRouteRoute,
 } as any)
+const ClientClientIdSetupRoute = ClientClientIdSetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => ClientClientIdRouteRoute,
+} as any)
 const ClientClientIdLeadLeadIdRoute =
   ClientClientIdLeadLeadIdRouteImport.update({
     id: '/lead/$leadId',
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
   '/client/$clientId/activity': typeof ClientClientIdActivityRoute
   '/client/$clientId/overview': typeof ClientClientIdOverviewRoute
+  '/client/$clientId/setup': typeof ClientClientIdSetupRoute
   '/client/$clientId/': typeof ClientClientIdIndexRoute
   '/client/$clientId/lead/$leadId': typeof ClientClientIdLeadLeadIdRoute
 }
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
   '/client/$clientId/activity': typeof ClientClientIdActivityRoute
   '/client/$clientId/overview': typeof ClientClientIdOverviewRoute
+  '/client/$clientId/setup': typeof ClientClientIdSetupRoute
   '/client/$clientId': typeof ClientClientIdIndexRoute
   '/client/$clientId/lead/$leadId': typeof ClientClientIdLeadLeadIdRoute
 }
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/api/webhooks/call-tracker': typeof ApiWebhooksCallTrackerRoute
   '/client/$clientId/activity': typeof ClientClientIdActivityRoute
   '/client/$clientId/overview': typeof ClientClientIdOverviewRoute
+  '/client/$clientId/setup': typeof ClientClientIdSetupRoute
   '/client/$clientId/': typeof ClientClientIdIndexRoute
   '/client/$clientId/lead/$leadId': typeof ClientClientIdLeadLeadIdRoute
 }
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/call-tracker'
     | '/client/$clientId/activity'
     | '/client/$clientId/overview'
+    | '/client/$clientId/setup'
     | '/client/$clientId/'
     | '/client/$clientId/lead/$leadId'
   fileRoutesByTo: FileRoutesByTo
@@ -174,6 +184,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/call-tracker'
     | '/client/$clientId/activity'
     | '/client/$clientId/overview'
+    | '/client/$clientId/setup'
     | '/client/$clientId'
     | '/client/$clientId/lead/$leadId'
   id:
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/call-tracker'
     | '/client/$clientId/activity'
     | '/client/$clientId/overview'
+    | '/client/$clientId/setup'
     | '/client/$clientId/'
     | '/client/$clientId/lead/$leadId'
   fileRoutesById: FileRoutesById
@@ -300,6 +312,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClientClientIdOverviewRouteImport
       parentRoute: typeof ClientClientIdRouteRoute
     }
+    '/client/$clientId/setup': {
+      id: '/client/$clientId/setup'
+      path: '/setup'
+      fullPath: '/client/$clientId/setup'
+      preLoaderRoute: typeof ClientClientIdSetupRouteImport
+      parentRoute: typeof ClientClientIdRouteRoute
+    }
     '/client/$clientId/lead/$leadId': {
       id: '/client/$clientId/lead/$leadId'
       path: '/lead/$leadId'
@@ -313,6 +332,7 @@ declare module '@tanstack/react-router' {
 interface ClientClientIdRouteRouteChildren {
   ClientClientIdActivityRoute: typeof ClientClientIdActivityRoute
   ClientClientIdOverviewRoute: typeof ClientClientIdOverviewRoute
+  ClientClientIdSetupRoute: typeof ClientClientIdSetupRoute
   ClientClientIdIndexRoute: typeof ClientClientIdIndexRoute
   ClientClientIdLeadLeadIdRoute: typeof ClientClientIdLeadLeadIdRoute
 }
@@ -320,6 +340,7 @@ interface ClientClientIdRouteRouteChildren {
 const ClientClientIdRouteRouteChildren: ClientClientIdRouteRouteChildren = {
   ClientClientIdActivityRoute: ClientClientIdActivityRoute,
   ClientClientIdOverviewRoute: ClientClientIdOverviewRoute,
+  ClientClientIdSetupRoute: ClientClientIdSetupRoute,
   ClientClientIdIndexRoute: ClientClientIdIndexRoute,
   ClientClientIdLeadLeadIdRoute: ClientClientIdLeadLeadIdRoute,
 }
