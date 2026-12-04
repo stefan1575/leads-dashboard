@@ -70,9 +70,16 @@ export interface ReceivedWebhook {
   signature: string | undefined
 }
 
+export interface SignedWebhook {
+  body: string
+  signature: string
+}
+
 export interface WebhookAddress {
   url: string
   received: ReceivedWebhook[]
+  /** The one webhook this address got, which must carry a signature; throws on none, several or unsigned. */
+  onlySigned: () => SignedWebhook
 }
 
 /** An address that answers 200 to every POST and keeps each one, closed when the test ends. */
@@ -103,5 +110,18 @@ export async function newWebhookAddress(
       }),
   )
   const { port } = server.address() as AddressInfo
-  return { url: `http://127.0.0.1:${String(port)}/webhook`, received }
+  const onlySigned = (): SignedWebhook => {
+    if (received.length !== 1)
+      throw new Error(
+        `expected exactly one webhook, got ${String(received.length)}`,
+      )
+    const [only] = received
+    if (!only?.signature) throw new Error('the webhook had no signature')
+    return { body: only.body, signature: only.signature }
+  }
+  return {
+    url: `http://127.0.0.1:${String(port)}/webhook`,
+    received,
+    onlySigned,
+  }
 }

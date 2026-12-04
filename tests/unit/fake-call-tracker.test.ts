@@ -182,9 +182,7 @@ test("an added finished call reaches the account's webhook address once, signed 
   const added = await answeredCall(account)
 
   expect(added.webhook).toEqual({ sent: true, status: 200 })
-  expect(address.received).toHaveLength(1)
-  const [received] = address.received
-  if (!received?.signature) throw new Error('the webhook had no signature')
+  const received = address.onlySigned()
   expect(
     signedBy(account.webhookSecret, received.body, received.signature),
   ).toBe(true)
@@ -224,17 +222,20 @@ test("the wrong-secret switch signs one account's webhooks with another secret, 
   const { broken, brokenAddress, other, otherAddress } =
     await twoAccounts(onTestFinished)
   await setBreaks(broken.fake, broken.apiKey, { wrongSecret: true })
-  await answeredCall(broken)
+  const added = await answeredCall(broken)
   await answeredCall(other)
 
-  const [wrong] = brokenAddress.received
-  const [right] = otherAddress.received
-  expect(
-    signedBy(broken.webhookSecret, wrong?.body ?? '', wrong?.signature ?? ''),
-  ).toBe(false)
-  expect(
-    signedBy(other.webhookSecret, right?.body ?? '', right?.signature ?? ''),
-  ).toBe(true)
+  expect(added.webhook).toEqual({ sent: true, status: 200 })
+  const wrong = brokenAddress.onlySigned()
+  const right = otherAddress.onlySigned()
+  expect(signedBy(broken.webhookSecret, wrong.body, wrong.signature)).toBe(
+    false,
+  )
+  expect(JSON.parse(wrong.body)).toEqual({
+    event: 'call.completed',
+    call: added.call,
+  })
+  expect(signedBy(other.webhookSecret, right.body, right.signature)).toBe(true)
   expect((await broken.get('/v1/calls')).status).toBe(200)
 })
 
