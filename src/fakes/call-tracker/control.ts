@@ -62,6 +62,20 @@ export async function addText(
   return answer.text
 }
 
+/** Makes the API stop listing a call, as a call tracker does when it drops old history. */
+export function forgetCall(
+  fake: string,
+  apiKey: string,
+  callId: string,
+): Promise<{ forgotten: string }> {
+  return call(
+    fake,
+    'DELETE',
+    `${accountPath(apiKey)}/calls/${encodeURIComponent(callId)}`,
+    {},
+  )
+}
+
 /** Throws or resets the switches named; the others stay as they are. */
 export function setBreaks(
   fake: string,

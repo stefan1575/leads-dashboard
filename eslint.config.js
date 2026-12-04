@@ -144,6 +144,94 @@ const configKeys = [
   ],
 ]
 
+/** The one module that talks to the call tracker. */
+const callTracker = 'src/server/call-tracker/**'
+const outsideCallTracker =
+  'Only src/server/call-tracker/ talks to the call tracker, or anything else over the network.'
+
+/** @type {[string, string][]} */
+const network = [
+  [
+    `MemberExpression[property.name=/^(fetch|sendBeacon)$/]`,
+    outsideCallTracker,
+  ],
+  [
+    `NewExpression[callee.name=/^(Request|XMLHttpRequest|WebSocket|EventSource)$/]`,
+    outsideCallTracker,
+  ],
+  [
+    `ImportExpression`,
+    'Import modules by name, so lint can check where they come from.',
+  ],
+]
+const networkGlobals = [
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+].map((name) => ({ name, message: outsideCallTracker }))
+/** @type {{ regex: string, message: string }[]} */
+const networkModules = [
+  {
+    regex:
+      '^(node:)?(http|https|http2|net|tls|dgram|undici)(/|$)|^(axios|got|ky|node-fetch|cross-fetch)$',
+    message: outsideCallTracker,
+  },
+]
+/** The call tracker module only reads: no request in it can change anything there. */
+/** @type {[string, string][]} */
+const writes = [
+  [
+    `CallExpression[callee.name='fetch'] > ObjectExpression > Property[key.name=/^(method|body)$/]`,
+    'The app only reads from the call tracker: every request is a GET with no body.',
+  ],
+  [
+    `CallExpression[callee.name='fetch'] > ObjectExpression > SpreadElement`,
+    'Spell out a request’s options, so lint can see it only reads.',
+  ],
+  [
+    `CallExpression[callee.name='fetch'][arguments.length>2], CallExpression[callee.name='fetch'][arguments.1.type!='ObjectExpression']`,
+    'Spell out a request’s options, so lint can see it only reads.',
+  ],
+  [
+    `MemberExpression[property.name=/^(fetch|sendBeacon)$/], NewExpression[callee.name=/^(Request|XMLHttpRequest|WebSocket|EventSource)$/], ImportExpression`,
+    'Call fetch directly, so lint can see each request only reads.',
+  ],
+]
+/** @type {{ regex: string, message: string }[]} */
+const domainImports = [
+  {
+    regex:
+      '(^|/)(server|ui|routes|lib|fakes)(/|$)|^#/(?!domain/)|^(react|react-dom|@tanstack|@supabase)(/|$)|^node:',
+    message:
+      'The domain is plain TypeScript: it imports only from the domain, with no I/O, React or clock.',
+  },
+]
+/** @type {{ regex: string, message: string }[]} */
+const uiImports = [
+  {
+    regex:
+      // `(/\.)*` lets no `./` hide a path: `server/./db` is `server/db`.
+      String.raw`(^|/)database\.types(\.ts)?$|(^|/)(lib|server)(/\.)*/db(\.ts)?$|^@supabase(/|$)`,
+    message:
+      'The UI never reaches the database: it gets data through server functions.',
+  },
+]
+const fakesImport = {
+  regex: '(^|/)fakes(/|$)',
+  message:
+    'The app never imports a fake: it talks to it over HTTP, at the URL its connection names.',
+}
+
+/**
+ * @param {{ regex: string, message: string }[][]} groups
+ * @returns {import('eslint').Linter.RuleEntry}
+ */
+const restrictedImports = (...groups) => [
+  'error',
+  { patterns: [fakesImport, ...groups.flat()] },
+]
+
 /**
  * @param {[string, string][][]} groups
  * @returns {import('eslint').Linter.RuleEntry}
@@ -235,25 +323,41 @@ export default defineConfig(
   },
   {
     files: ['src/**'],
-    ignores: ['src/lib/clock.ts', 'src/fakes/**'],
-    rules: { 'no-restricted-syntax': banned(clockReads) },
+    ignores: ['src/lib/clock.ts', 'src/fakes/**', callTracker],
+    rules: { 'no-restricted-syntax': banned(clockReads, network) },
+  },
+  {
+    files: ['src/lib/clock.ts'],
+    rules: { 'no-restricted-syntax': banned(network) },
+  },
+  {
+    files: [callTracker],
+    rules: { 'no-restricted-syntax': banned(clockReads, writes) },
   },
   {
     files: ['src/**'],
-    ignores: ['src/fakes/**'],
+    ignores: ['src/fakes/**', callTracker],
     rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              regex: '(^|/)fakes(/|$)',
-              message:
-                'The app never imports a fake: it talks to it over HTTP, at the URL its connection names.',
-            },
-          ],
-        },
-      ],
+      'no-restricted-globals': ['error', ...networkGlobals],
+      'no-restricted-imports': restrictedImports(networkModules),
+    },
+  },
+  {
+    files: [callTracker],
+    rules: { 'no-restricted-imports': restrictedImports([]) },
+  },
+  {
+    files: ['src/domain/**'],
+    rules: {
+      'no-restricted-imports': restrictedImports(networkModules, domainImports),
+    },
+  },
+  {
+    files: ['src/routes/**', 'src/ui/**'],
+    // Server routes such as the webhook answer HTTP, not people, so they are not UI.
+    ignores: ['src/routes/api/**'],
+    rules: {
+      'no-restricted-imports': restrictedImports(networkModules, uiImports),
     },
   },
   {

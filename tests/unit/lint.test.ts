@@ -1,0 +1,120 @@
+// The folder boundaries are held by lint: each case is code that breaks one, linted as if it were a file there.
+import { ESLint } from 'eslint'
+import tseslint from 'typescript-eslint'
+import { expect, test } from 'vitest'
+
+const boundaryRules = [
+  'no-restricted-imports',
+  'no-restricted-globals',
+  'no-restricted-syntax',
+]
+
+type Problems = (filePath: string, code: string) => Promise<string[]>
+
+/** A linter for this test: the boundary problems it finds in `code` as the file at `filePath`. */
+function linter(): Problems {
+  // The boundary rules need no type information, so files that don't exist can be linted.
+  const eslint = new ESLint({
+    overrideConfig: [
+      {
+        ...tseslint.configs.disableTypeChecked,
+        languageOptions: {
+          parserOptions: { project: false, projectService: false },
+        },
+      },
+    ],
+  })
+  return async (filePath, code) => {
+    const [result] = await eslint.lintText(code, { filePath })
+    return (result?.messages ?? [])
+      .filter((m) => boundaryRules.includes(m.ruleId ?? ''))
+      .map((m) => m.message)
+  }
+}
+
+const importing = (from: string): string =>
+  `import * as x from '${from}'\nexport const y = x\n`
+
+test('lint fails an import from the domain into the server or the UI', async () => {
+  const problems = linter()
+  for (const from of [
+    '../server/db.ts',
+    '../server/intake/read.ts',
+    '#/server/guard.ts',
+    '../ui/layout.tsx',
+    '../routes/deliveries.tsx',
+    '../domain/../server/db.ts',
+    'react',
+    '@supabase/supabase-js',
+    'node:crypto',
+  ])
+    expect(
+      await problems('src/domain/example.ts', importing(from)),
+      from,
+    ).not.toEqual([])
+  expect(
+    await problems('src/domain/example.ts', importing('./message.ts')),
+  ).toEqual([])
+})
+
+test('lint fails an import of the database from the UI', async () => {
+  const problems = linter()
+  for (const [file, from] of [
+    ['src/routes/example.tsx', '../server/db.ts'],
+    ['src/routes/example.tsx', '../database.types.ts'],
+    ['src/routes/example.tsx', '../lib/db.ts'],
+    ['src/ui/example.tsx', '@supabase/supabase-js'],
+    ['src/ui/example.tsx', '#/server/db.ts'],
+    ['src/ui/example.tsx', '../ui/../server/./db'],
+  ] as const)
+    expect(
+      await problems(file, importing(from)),
+      `${file} ${from}`,
+    ).not.toEqual([])
+  expect(
+    await problems(
+      'src/routes/example.tsx',
+      importing('../server/functions/deliveries.ts'),
+    ),
+  ).toEqual([])
+})
+
+test('lint fails any call to the call tracker from outside its module', async () => {
+  const problems = linter()
+  for (const [file, code] of [
+    ['src/server/intake/example.ts', `export const r = fetch('http://x')\n`],
+    [
+      'src/server/intake/example.ts',
+      `export const r = globalThis.fetch('http://x')\n`,
+    ],
+    [
+      'src/server/example.ts',
+      `const f = fetch\nexport const r = f('http://x')\n`,
+    ],
+    ['src/routes/example.tsx', `export const r = new XMLHttpRequest()\n`],
+    ['src/server/example.ts', importing('node:http')],
+    ['src/server/example.ts', importing('node:https')],
+    ['src/domain/example.ts', `export const m = import('node:http')\n`],
+  ] as const)
+    expect(await problems(file, code), `${file}: ${code}`).not.toEqual([])
+})
+
+test('lint fails a request in the call tracker module that could change anything there', async () => {
+  const problems = linter()
+  const file = 'src/server/call-tracker/example.ts'
+  for (const code of [
+    `export const r = fetch('http://x', { method: 'POST' })\n`,
+    `export const r = fetch('http://x', { body: 'x' })\n`,
+    `const o = { method: 'DELETE' }\nexport const r = fetch('http://x', o)\n`,
+    `const o = { method: 'PUT' }\nexport const r = fetch('http://x', { ...o })\n`,
+    `export const r = fetch(new Request('http://x', { method: 'POST' }))\n`,
+    `export const r = globalThis.fetch('http://x', { method: 'POST' })\n`,
+  ])
+    expect(await problems(file, code), code).not.toEqual([])
+  expect(
+    await problems(
+      file,
+      `export const r = fetch('http://x', { headers: { authorization: 'k' } })\n`,
+    ),
+  ).toEqual([])
+})

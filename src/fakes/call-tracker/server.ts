@@ -26,6 +26,8 @@ interface Account extends AccountData {
   keys: AccountKeys
   webhookUrl: string | null
   breaks: Breaks
+  /** Calls the API no longer lists, as when a call tracker drops old history. */
+  forgotten: Set<string>
 }
 
 class HttpError extends Error {
@@ -239,7 +241,7 @@ export async function startFakeCallTracker(
     const origin = `http://${request.headers.host ?? 'localhost'}`
     const url = new URL(request.url ?? '/', origin)
     const path = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
-    const route = `${request.method ?? 'GET'} /${path.map((part, i) => (i === 2 ? ':id' : part)).join('/')}`
+    const route = `${request.method ?? 'GET'} /${path.map((part, i) => (i === 2 || i === 4 ? ':id' : part)).join('/')}`
 
     switch (route) {
       case 'POST /control/accounts': {
@@ -255,6 +257,7 @@ export async function startFakeCallTracker(
           keys,
           webhookUrl: given.webhookUrl ?? null,
           breaks: { ...noBreaks },
+          forgotten: new Set(),
         })
         send(response, 201, keys)
         return
@@ -310,6 +313,15 @@ export async function startFakeCallTracker(
         send(response, 201, { text: added })
         return
       }
+      case 'DELETE /control/accounts/:id/calls/:id': {
+        const target = account(path[2] ?? '')
+        const id = path[4] ?? ''
+        if (!target.calls.some((c) => c.id === id))
+          throw new HttpError(404, 'the account has no such call')
+        target.forgotten.add(id)
+        send(response, 200, { forgotten: id })
+        return
+      }
       case 'PUT /control/accounts/:id/breaks': {
         const target = account(path[2] ?? '')
         target.breaks = readBreaks(
@@ -327,8 +339,10 @@ export async function startFakeCallTracker(
         return
       case 'GET /v1/calls': {
         const from = since(url)
-        const calls = caller(request)
-          .calls.filter((call) => call.startedAt >= from)
+        const target = caller(request)
+        const calls = target.calls
+          .filter((call) => call.startedAt >= from)
+          .filter((call) => !target.forgotten.has(call.id))
           .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
           .map((call) => served(origin, call))
         send(response, 200, { calls })

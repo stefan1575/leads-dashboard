@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import {
   addCall,
   addText,
+  forgetCall,
   setBreaks,
 } from '../../src/fakes/call-tracker/control.ts'
 import { signedBy } from '../../src/fakes/call-tracker/signature.ts'
@@ -315,4 +316,18 @@ test('two accounts share nothing: a call or text added to one does not show in t
 
   expect([await two.calls(), await two.texts()]).toEqual(before)
   expect((await one.calls()).length).toBe((before[0]?.length ?? 0) + 1)
+})
+
+test('a forgotten call is no longer listed, and other calls and accounts are as they were', async ({
+  onTestFinished,
+}) => {
+  const fake = await newFake(onTestFinished)
+  const one = await newFakeAccount(fake, { seed: 'forget seed', now })
+  const two = await newFakeAccount(fake, { seed: 'forget seed', now })
+  const [forgotten, ...kept] = await one.calls()
+  if (!forgotten) throw new Error('the account has no calls')
+  await forgetCall(fake, one.apiKey, forgotten.id)
+
+  expect(await one.calls()).toEqual(kept)
+  expect(await two.calls()).toEqual([forgotten, ...kept])
 })

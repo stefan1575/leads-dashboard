@@ -10,6 +10,13 @@ Needs Node 24.2 or later, pnpm and Docker.
 
 - `node scripts/check.ts` installs, then runs format, database types, types, lint, unit tests, build and browser tests against this checkout's own local Supabase stack, and deletes the stack when done.
 - `node scripts/test-file.ts <file> <junit.xml>` runs one test file of either kind.
-- `node scripts/serve.ts` runs the app against a fresh local stack. `node scripts/shoot.ts` and `node scripts/proof.ts` screenshot it and publish the screenshots to the `proof` branch.
+- `npm run dev` (`node scripts/serve.ts`) runs the app against a fresh local stack, with the fake call tracker and one agency, Demo Agency, connected to a made-up account on it. The fake sends its webhooks to the app, and the app reads its API every minute. It prints the app's and the fake's addresses. `node scripts/shoot.ts` and `node scripts/proof.ts` screenshot it and publish the screenshots to the `proof` branch.
 - `node scripts/db-types.ts` rewrites `src/database.types.ts` after a change in `supabase/migrations`.
 - `npm run fake` starts the fake call tracker with one made-up account (API key `demo-key`, webhook secret `demo-secret`; `--webhook <url>` sends its webhooks there). `npm run fake -- call --number <tracking number> --customer <number> [--missed] [--outbound]` and `npm run fake -- text ... --body <text>` add a call or a text to it.
+
+## How it fits together
+
+- `src/domain/` is plain TypeScript: what a Message is, and which version of one is shown. No I/O, no React, no clock.
+- `src/server/call-tracker/` is the only code that talks to the call tracker, and it only reads. `src/server/intake/` stores every webhook and API answer in `deliveries` exactly as received, then derives Messages from it; the database refuses to change or delete a delivery.
+- `src/routes/` and `src/ui/` are the screens. They reach data only through the server functions in `src/server/functions/`, which all go through the staff guard in `src/server/guard.ts`.
+- Lint holds these boundaries; `tests/unit/lint.test.ts` shows each one.

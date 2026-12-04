@@ -34,6 +34,194 @@ export type Database = {
   }
   public: {
     Tables: {
+      agencies: {
+        Row: {
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          name: string
+        }
+        Update: {
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      call_tracker_connections: {
+        Row: {
+          agency_id: string
+          api_key: string
+          api_url: string
+          id: string
+          webhook_secret: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          api_key: string
+          api_url: string
+          id?: string
+          webhook_secret: string
+        }
+        Update: {
+          agency_id?: string
+          api_key?: string
+          api_url?: string
+          id?: string
+          webhook_secret?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'call_tracker_connections_agency_id_fkey'
+            columns: ['agency_id']
+            isOneToOne: false
+            referencedRelation: 'agencies'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      deliveries: {
+        Row: {
+          about: string | null
+          accepted: boolean
+          agency_id: string
+          body: string
+          channel: Database['public']['Enums']['channel']
+          connection_id: string
+          content_type: string | null
+          id: number
+          item_count: number | null
+          kind: Database['public']['Enums']['delivery_kind']
+          received_at: string
+          refused_because: string | null
+          request: string
+          signature: string | null
+          status: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          about?: string | null
+          accepted: boolean
+          agency_id: string
+          body: string
+          channel: Database['public']['Enums']['channel']
+          connection_id: string
+          content_type?: string | null
+          id?: never
+          item_count?: number | null
+          kind: Database['public']['Enums']['delivery_kind']
+          received_at: string
+          refused_because?: string | null
+          request: string
+          signature?: string | null
+          status?: number | null
+        }
+        Update: {
+          about?: string | null
+          accepted?: boolean
+          agency_id?: string
+          body?: string
+          channel?: Database['public']['Enums']['channel']
+          connection_id?: string
+          content_type?: string | null
+          id?: never
+          item_count?: number | null
+          kind?: Database['public']['Enums']['delivery_kind']
+          received_at?: string
+          refused_because?: string | null
+          request?: string
+          signature?: string | null
+          status?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'deliveries_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          agency_id: string
+          at: string
+          body: string | null
+          company_id: string
+          connection_id: string
+          customer_name: string | null
+          customer_number: string
+          delivery_id: number
+          direction: Database['public']['Enums']['direction']
+          duration_seconds: number | null
+          from_channel: Database['public']['Enums']['channel']
+          id: string
+          kind: Database['public']['Enums']['message_kind']
+          recording_url: string | null
+          status: Database['public']['Enums']['call_status'] | null
+          tracker_id: string
+          tracking_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          at: string
+          body?: string | null
+          company_id: string
+          connection_id: string
+          customer_name?: string | null
+          customer_number: string
+          delivery_id: number
+          direction: Database['public']['Enums']['direction']
+          duration_seconds?: number | null
+          from_channel: Database['public']['Enums']['channel']
+          id?: string
+          kind: Database['public']['Enums']['message_kind']
+          recording_url?: string | null
+          status?: Database['public']['Enums']['call_status'] | null
+          tracker_id: string
+          tracking_number: string
+        }
+        Update: {
+          agency_id?: string
+          at?: string
+          body?: string | null
+          company_id?: string
+          connection_id?: string
+          customer_name?: string | null
+          customer_number?: string
+          delivery_id?: number
+          direction?: Database['public']['Enums']['direction']
+          duration_seconds?: number | null
+          from_channel?: Database['public']['Enums']['channel']
+          id?: string
+          kind?: Database['public']['Enums']['message_kind']
+          recording_url?: string | null
+          status?: Database['public']['Enums']['call_status'] | null
+          tracker_id?: string
+          tracking_number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'messages_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+          {
+            foreignKeyName: 'messages_delivery_id_fkey'
+            columns: ['delivery_id']
+            isOneToOne: false
+            referencedRelation: 'deliveries'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       profiles: {
         Row: {
           display_name: string
@@ -50,15 +238,53 @@ export type Database = {
         }
         Relationships: []
       }
+      staff: {
+        Row: {
+          agency_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          user_id: string
+        }
+        Update: {
+          agency_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'staff_agency_id_fkey'
+            columns: ['agency_id']
+            isOneToOne: false
+            referencedRelation: 'agencies'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      my_agency_id: { Args: Record<PropertyKey, never>; Returns: string }
+      tables_without_row_level_security: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
     }
     Enums: {
-      [_ in never]: never
+      call_status: 'answered' | 'missed'
+      channel: 'webhook' | 'api'
+      delivery_kind:
+        | 'call.completed'
+        | 'calls'
+        | 'texts'
+        | 'companies'
+        | 'numbers'
+        | 'recording'
+      direction: 'inbound' | 'outbound'
+      message_kind: 'call' | 'text'
     }
     CompositeTypes: {
       [_ in never]: never
@@ -185,6 +411,19 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      call_status: ['answered', 'missed'],
+      channel: ['webhook', 'api'],
+      delivery_kind: [
+        'call.completed',
+        'calls',
+        'texts',
+        'companies',
+        'numbers',
+        'recording',
+      ],
+      direction: ['inbound', 'outbound'],
+      message_kind: ['call', 'text'],
+    },
   },
 } as const
