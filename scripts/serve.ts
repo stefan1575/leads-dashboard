@@ -7,6 +7,7 @@ import { startFakeCallTracker } from '../src/fakes/call-tracker/server.ts'
 import { systemClock } from '../src/lib/clock.ts'
 import { secretDb } from '../src/server/db.ts'
 import { readOnSchedule } from '../src/server/intake/schedule.ts'
+import { addStaff } from '../src/server/staff.ts'
 import { destroyStack, freePort, freshStack, stackEnv } from './stack.ts'
 
 /** How often the app reads the call tracker. */
@@ -48,6 +49,13 @@ const app = spawn(
   { shell: true, stdio: 'inherit', env },
 )
 const stopReading = readOnSchedule(db, systemClock, readEvery)
+// A made-up first staff member, as npm run add-staff makes one, so the app can be opened signed in.
+const staff = await addStaff(
+  db,
+  agency.data.id,
+  'demo.staff@example.test',
+  appUrl,
+)
 console.log(
   JSON.stringify({
     app: appUrl,
@@ -57,6 +65,7 @@ console.log(
     agencyId: agency.data.id,
     fake: fake.url,
     fakeApiKey: keys.apiKey,
+    signInLink: staff.link,
   }),
 )
 

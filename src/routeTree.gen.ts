@@ -9,25 +9,36 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as DeliveriesRouteImport } from './routes/deliveries'
+import { Route as StaffRouteImport } from './routes/_staff'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as StaffIndexRouteImport } from './routes/_staff/index'
+import { Route as StaffDeliveriesRouteImport } from './routes/_staff/deliveries'
+import { Route as StaffStaffRouteImport } from './routes/_staff/staff'
 import { Route as ApiWebhooksCallTrackerConnectionIdRouteImport } from './routes/api/webhooks/call-tracker.$connectionId'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DeliveriesRoute = DeliveriesRouteImport.update({
-  id: '/deliveries',
-  path: '/deliveries',
+const StaffRoute = StaffRouteImport.update({
+  id: '/_staff',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
   id: '/sign-in',
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
+} as any)
+const StaffIndexRoute = StaffIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffDeliveriesRoute = StaffDeliveriesRouteImport.update({
+  id: '/deliveries',
+  path: '/deliveries',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffStaffRoute = StaffStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => StaffRoute,
 } as any)
 const ApiWebhooksCallTrackerConnectionIdRoute =
   ApiWebhooksCallTrackerConnectionIdRouteImport.update({
@@ -37,66 +48,66 @@ const ApiWebhooksCallTrackerConnectionIdRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/deliveries': typeof DeliveriesRoute
+  '/': typeof StaffIndexRoute
   '/sign-in': typeof SignInRoute
+  '/deliveries': typeof StaffDeliveriesRoute
+  '/staff': typeof StaffStaffRoute
   '/api/webhooks/call-tracker/$connectionId': typeof ApiWebhooksCallTrackerConnectionIdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/deliveries': typeof DeliveriesRoute
   '/sign-in': typeof SignInRoute
+  '/deliveries': typeof StaffDeliveriesRoute
+  '/staff': typeof StaffStaffRoute
+  '/': typeof StaffIndexRoute
   '/api/webhooks/call-tracker/$connectionId': typeof ApiWebhooksCallTrackerConnectionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/deliveries': typeof DeliveriesRoute
+  '/_staff': typeof StaffRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/_staff/deliveries': typeof StaffDeliveriesRoute
+  '/_staff/staff': typeof StaffStaffRoute
+  '/_staff/': typeof StaffIndexRoute
   '/api/webhooks/call-tracker/$connectionId': typeof ApiWebhooksCallTrackerConnectionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/deliveries'
     | '/sign-in'
+    | '/deliveries'
+    | '/staff'
     | '/api/webhooks/call-tracker/$connectionId'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
-    | '/deliveries'
     | '/sign-in'
+    | '/deliveries'
+    | '/staff'
+    | '/'
     | '/api/webhooks/call-tracker/$connectionId'
   id:
     | '__root__'
-    | '/'
-    | '/deliveries'
+    | '/_staff'
     | '/sign-in'
+    | '/_staff/deliveries'
+    | '/_staff/staff'
+    | '/_staff/'
     | '/api/webhooks/call-tracker/$connectionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  DeliveriesRoute: typeof DeliveriesRoute
+  StaffRoute: typeof StaffRouteWithChildren
   SignInRoute: typeof SignInRoute
   ApiWebhooksCallTrackerConnectionIdRoute: typeof ApiWebhooksCallTrackerConnectionIdRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_staff': {
+      id: '/_staff'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/deliveries': {
-      id: '/deliveries'
-      path: '/deliveries'
-      fullPath: '/deliveries'
-      preLoaderRoute: typeof DeliveriesRouteImport
+      preLoaderRoute: typeof StaffRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -105,6 +116,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign-in'
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_staff/': {
+      id: '/_staff/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof StaffIndexRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/deliveries': {
+      id: '/_staff/deliveries'
+      path: '/deliveries'
+      fullPath: '/deliveries'
+      preLoaderRoute: typeof StaffDeliveriesRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/staff': {
+      id: '/_staff/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffStaffRouteImport
+      parentRoute: typeof StaffRoute
     }
     '/api/webhooks/call-tracker/$connectionId': {
       id: '/api/webhooks/call-tracker/$connectionId'
@@ -116,9 +148,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface StaffRouteChildren {
+  StaffDeliveriesRoute: typeof StaffDeliveriesRoute
+  StaffStaffRoute: typeof StaffStaffRoute
+  StaffIndexRoute: typeof StaffIndexRoute
+}
+
+const StaffRouteChildren: StaffRouteChildren = {
+  StaffDeliveriesRoute: StaffDeliveriesRoute,
+  StaffStaffRoute: StaffStaffRoute,
+  StaffIndexRoute: StaffIndexRoute,
+}
+
+const StaffRouteWithChildren = StaffRoute._addFileChildren(StaffRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  DeliveriesRoute: DeliveriesRoute,
+  StaffRoute: StaffRouteWithChildren,
   SignInRoute: SignInRoute,
   ApiWebhooksCallTrackerConnectionIdRoute:
     ApiWebhooksCallTrackerConnectionIdRoute,

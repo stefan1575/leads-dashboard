@@ -267,11 +267,28 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      me: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          agency_id: string
+          agency_name: string
+          email: string
+          user_id: string
+        }[]
+      }
       my_agency_id: { Args: Record<PropertyKey, never>; Returns: string }
+      my_agency_staff: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          user_id: string
+        }[]
+      }
       tables_without_row_level_security: {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      user_id_by_email: { Args: { email: string }; Returns: string }
     }
     Enums: {
       call_status: 'answered' | 'missed'

@@ -57,6 +57,33 @@ export async function newAgency(
   return { id: agency.data.id, connectionId, account, admin }
 }
 
+/** An agency with a connection that points nowhere, for a test that needs its rows but no call tracker. */
+export async function newAgencyWithoutFake(): Promise<{
+  id: string
+  connectionId: string
+  admin: Db
+}> {
+  const admin = secretDb()
+  const agency = await admin
+    .from('agencies')
+    .insert({ name: `Test Agency ${randomUUID().slice(0, 8)}` })
+    .select('id')
+    .single()
+  if (agency.error) throw new Error(agency.error.message)
+  const connection = await admin
+    .from('call_tracker_connections')
+    .insert({
+      agency_id: agency.data.id,
+      api_url: 'http://call-tracker.invalid',
+      api_key: randomUUID(),
+      webhook_secret: randomUUID(),
+    })
+    .select('id')
+    .single()
+  if (connection.error) throw new Error(connection.error.message)
+  return { id: agency.data.id, connectionId: connection.data.id, admin }
+}
+
 /** A new user who is staff of the agency, signed in so row level security applies. */
 export async function newStaff(agencyId: string): Promise<TestUser> {
   const user = await newUser()

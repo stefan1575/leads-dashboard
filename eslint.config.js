@@ -144,6 +144,30 @@ const configKeys = [
   ],
 ]
 
+/** The one file whose server functions are outside the staff guard: signing in and signing out. */
+const sessionFunctions = 'src/server/functions/session.ts'
+const unguarded =
+  'Every server function goes through the staff guard: createServerFn(...).middleware([staffOnly, ...]). Only signing in and out, in src/server/functions/session.ts, are outside it.'
+/** @type {[string, string][]} */
+const serverFunctions = [
+  [
+    `CallExpression[callee.name='createServerFn']:not(MemberExpression[property.name='middleware'] > CallExpression.object)`,
+    unguarded,
+  ],
+  [
+    `CallExpression[callee.property.name='middleware'][callee.object.callee.name='createServerFn']:not([arguments.0.elements.0.name='staffOnly'])`,
+    unguarded,
+  ],
+  [
+    `Identifier[name='createServerFn']:not(CallExpression > Identifier.callee, ImportSpecifier > Identifier)`,
+    'Call createServerFn by its name, so lint can see each server function goes through the staff guard.',
+  ],
+  [
+    `ImportSpecifier[imported.name='createServerFn'][local.name!='createServerFn'], MemberExpression[property.name='createServerFn']`,
+    'Call createServerFn by its name, so lint can see each server function goes through the staff guard.',
+  ],
+]
+
 /** The one module that talks to the call tracker. */
 const callTracker = 'src/server/call-tracker/**'
 const outsideCallTracker =
@@ -325,7 +349,18 @@ export default defineConfig(
   },
   {
     files: ['src/**'],
-    ignores: ['src/lib/clock.ts', 'src/fakes/**', callTracker],
+    ignores: [
+      'src/lib/clock.ts',
+      'src/fakes/**',
+      callTracker,
+      sessionFunctions,
+    ],
+    rules: {
+      'no-restricted-syntax': banned(clockReads, network, serverFunctions),
+    },
+  },
+  {
+    files: [sessionFunctions],
     rules: { 'no-restricted-syntax': banned(clockReads, network) },
   },
   {

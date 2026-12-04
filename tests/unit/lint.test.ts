@@ -122,3 +122,36 @@ test('lint fails a request in the call tracker module that could change anything
     ),
   ).toEqual([])
 })
+
+test('lint fails a server function that doesn’t go through the staff guard', async () => {
+  const problems = linter()
+  const file = 'src/server/functions/example.ts'
+  const head = `import { createServerFn } from '@tanstack/react-start'\nimport { staffOnly, other } from '../guard.ts'\n`
+  for (const code of [
+    `export const f = createServerFn().handler(() => 1)\n`,
+    `export const f = createServerFn({ method: 'POST' }).validator((d: string) => d).handler(() => 1)\n`,
+    `export const f = createServerFn().middleware([other]).handler(() => 1)\n`,
+    `export const f = createServerFn().middleware([other, staffOnly]).handler(() => 1)\n`,
+    `export const f = createServerFn().middleware([]).handler(() => 1)\n`,
+    `const make = createServerFn\nexport const f = make().middleware([staffOnly]).handler(() => 1)\n`,
+  ])
+    expect(await problems(file, head + code), code).not.toEqual([])
+  for (const code of [
+    `import { createServerFn as make } from '@tanstack/react-start'\nexport const f = make().handler(() => 1)\n`,
+    `import * as start from '@tanstack/react-start'\nexport const f = start.createServerFn().handler(() => 1)\n`,
+  ])
+    expect(await problems(file, code), code).not.toEqual([])
+  expect(
+    await problems(
+      file,
+      head +
+        `export const f = createServerFn({ method: 'POST' }).middleware([staffOnly, other]).validator((d: string) => d).handler(() => 1)\n`,
+    ),
+  ).toEqual([])
+  expect(
+    await problems(
+      'src/server/functions/session.ts',
+      head + `export const f = createServerFn().handler(() => 1)\n`,
+    ),
+  ).toEqual([])
+})
