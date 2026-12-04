@@ -180,6 +180,8 @@ describe('the intake', () => {
     ])
   })
 
+  // Two databases on disk, each migrated from nothing: slower than one in
+  // memory, the more so while every other test file runs alongside.
   test('startup projects a webhook that was stored before intake was interrupted', async () => {
     const { db, fake } = await start()
     const call = await fake.finishCall()
@@ -203,7 +205,7 @@ describe('the intake', () => {
     } finally {
       vi.unstubAllEnvs()
     }
-  })
+  }, 30_000)
 
   test('reading the API keeps each answer as received and makes a Message of every call and text', async () => {
     const { db, fake, poll } = await start()
