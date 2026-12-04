@@ -75,8 +75,13 @@ export function personNumber(written: string): string {
   return trimmed
 }
 
-/** A phone number in E.164, or null when what was written can't be read as one. */
+/**
+ * A phone number in E.164, or null when what was written can't be read as one.
+ * Only digits and the marks a number is written with count as one, so an
+ * extension or a letter is refused instead of being folded into the digits.
+ */
 export function phoneNumber(written: string): string | null {
+  if (!/^\s*\+?[\d\s().-]+$/.test(written)) return null
   const number = personNumber(written)
   return /^\+[1-9]\d{7,14}$/.test(number) ? number : null
 }

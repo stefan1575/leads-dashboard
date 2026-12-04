@@ -36,6 +36,9 @@ describe('the number a tracking number rings', () => {
     expect(ringsTo('the office')).toBeNull()
     expect(ringsTo('555-0100')).toBeNull()
     expect(ringsTo('+abc')).toBeNull()
+    expect(ringsTo('+1 (512) 555-0100 ext. 42')).toBeNull()
+    expect(ringsTo('512-555-0100 x4')).toBeNull()
+    expect(ringsTo('+1 512 555 0100 #42')).toBeNull()
   })
 })
 
@@ -156,6 +159,12 @@ describe('a typed recipient', () => {
     { ...typed, channel: 'Text' as const, address: 'desk@example.test' },
     { ...typed, channel: 'Text' as const, address: '+abc' },
     { ...typed, channel: 'Text' as const, address: '+12 34' },
+    {
+      ...typed,
+      channel: 'Text' as const,
+      address: '+1 (512) 555-0100 ext. 42',
+    },
+    { ...typed, channel: 'Text' as const, address: '(512) 555-0100 x4' },
     { ...typed, kinds: [] },
   ])('is refused when a part is missing or wrong: %o', (wrong) => {
     expect(readRecipient(wrong)).toHaveProperty('problem')
