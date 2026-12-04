@@ -2,7 +2,7 @@
 // each of its tracking numbers, who gets its messages, its domains and its
 // jobs system. Which parts changed, as its history lists them.
 
-import { personNumber } from './lead'
+import { phoneNumber } from './lead'
 
 /** A value in a client's setup, as its history keeps it. */
 export type SetupValue = string | boolean | Array<string>
@@ -110,8 +110,7 @@ export function lines(typed: string): Array<string> {
 export function ringsTo(typed: string): string | null {
   const trimmed = typed.trim()
   if (trimmed === '') return ''
-  const number = personNumber(trimmed)
-  return number.startsWith('+') ? number : null
+  return phoneNumber(trimmed)
 }
 
 /** What is typed about a number: the places it is shown, one per line, and the number it rings. */
@@ -227,9 +226,10 @@ export function readRecipient(
     if (!emailAddress.test(address))
       return { problem: 'Address: that is not an email address' }
   } else {
-    address = personNumber(typed.address.trim())
-    if (!address.startsWith('+'))
+    const number = phoneNumber(typed.address)
+    if (number === null)
       return { problem: 'Number: that is not a phone number' }
+    address = number
   }
   const kinds = messageKinds.filter((kind) => typed.kinds.includes(kind))
   if (kinds.length === 0)

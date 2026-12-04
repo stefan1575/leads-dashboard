@@ -35,6 +35,7 @@ describe('the number a tracking number rings', () => {
   test("is refused when it can't be read as a phone number", () => {
     expect(ringsTo('the office')).toBeNull()
     expect(ringsTo('555-0100')).toBeNull()
+    expect(ringsTo('+abc')).toBeNull()
   })
 })
 
@@ -153,6 +154,8 @@ describe('a typed recipient', () => {
     { ...typed, name: '' },
     { ...typed, address: 'desk at example' },
     { ...typed, channel: 'Text' as const, address: 'desk@example.test' },
+    { ...typed, channel: 'Text' as const, address: '+abc' },
+    { ...typed, channel: 'Text' as const, address: '+12 34' },
     { ...typed, kinds: [] },
   ])('is refused when a part is missing or wrong: %o', (wrong) => {
     expect(readRecipient(wrong)).toHaveProperty('problem')

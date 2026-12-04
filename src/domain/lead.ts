@@ -75,6 +75,12 @@ export function personNumber(written: string): string {
   return trimmed
 }
 
+/** A phone number in E.164, or null when what was written can't be read as one. */
+export function phoneNumber(written: string): string | null {
+  const number = personNumber(written)
+  return /^\+[1-9]\d{7,14}$/.test(number) ? number : null
+}
+
 /** Which Leads a tab lists: all, or those in one state. */
 export const leadTabs = ['all', ...leadStates] as const
 
