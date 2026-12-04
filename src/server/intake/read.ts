@@ -1,5 +1,5 @@
-// One read of a connection's call tracker API: its companies, numbers, calls and texts since the last
-// read, and the recordings the app doesn't have yet. Each answer is stored as received.
+// One read of a connection's call tracker API: its companies, numbers, every call and text it lists,
+// and the recordings the app doesn't have yet. Each answer is stored as received.
 import type { DeliveryKind } from '../../domain/delivery.ts'
 import type { Db } from '../../lib/db.ts'
 import {
@@ -13,8 +13,13 @@ import type { Answer } from '../call-tracker/client.ts'
 import { findConnection, take } from './deliveries.ts'
 import type { Connection } from './deliveries.ts'
 
-/** A recording that answered one of these won't come back, so it isn't asked for again. */
-const gone = [404, 410]
+/** After a failed copy of a recording, the wait before the next try: an hour, doubling to a day. */
+const firstWait = 60 * 60 * 1000
+const longestWait = 24 * firstWait
+
+function retryAfter(failures: number): number {
+  return Math.min(firstWait * 2 ** Math.max(0, failures - 1), longestWait)
+}
 
 function refusal(answer: Answer): string | null {
   if (answer.unreachable !== null) return `unreachable: ${answer.unreachable}`
@@ -45,29 +50,14 @@ async function keep(
   })
 }
 
-/** Where the last read of calls or texts got to: the newest one the API has given. Items at that time are read again. */
-async function since(
-  db: Db,
-  connection: Connection,
-  kind: 'call' | 'text',
-): Promise<string | null> {
-  const { data, error } = await db
-    .from('messages')
-    .select('at')
-    .eq('connection_id', connection.id)
-    .eq('kind', kind)
-    .eq('from_channel', 'api')
-    .order('at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw new Error(error.message)
-  return data && new Date(data.at).toISOString()
-}
-
-/** Calls with a recording the app has no copy of yet, leaving out any the call tracker said is gone. */
+/**
+ * Calls with a recording the app has no copy of yet. One whose copy failed is tried again on a later
+ * read, waiting longer after each failure, since a recording that is missing now can come back.
+ */
 async function recordingsWanted(
   db: Db,
   connection: Connection,
+  now: Date,
 ): Promise<{ trackerId: string; url: string }[]> {
   const { data, error } = await db
     .from('messages')
@@ -78,19 +68,34 @@ async function recordingsWanted(
   if (error) throw new Error(error.message)
   const { data: tried, error: triedError } = await db
     .from('deliveries')
-    .select('about, accepted, status')
+    .select('about, accepted, received_at')
     .eq('connection_id', connection.id)
     .eq('kind', 'recording')
   if (triedError) throw new Error(triedError.message)
-  const skip = new Set(
-    tried
-      .filter(
-        (d) => d.accepted || (d.status !== null && gone.includes(d.status)),
-      )
-      .map((d) => d.about),
-  )
+  const failed = new Map<string, { count: number; last: number }>()
+  const copied = new Set<string>()
+  for (const attempt of tried) {
+    if (attempt.about === null) continue
+    if (attempt.accepted) {
+      copied.add(attempt.about)
+      continue
+    }
+    const at = Date.parse(attempt.received_at)
+    const before = failed.get(attempt.about)
+    failed.set(attempt.about, {
+      count: (before?.count ?? 0) + 1,
+      last: Math.max(before?.last ?? at, at),
+    })
+  }
+  const due = (trackerId: string): boolean => {
+    if (copied.has(trackerId)) return false
+    const failures = failed.get(trackerId)
+    return (
+      !failures || now.getTime() - failures.last >= retryAfter(failures.count)
+    )
+  }
   return data.flatMap((row) =>
-    row.recording_url && !skip.has(row.tracker_id)
+    row.recording_url && due(row.tracker_id)
       ? [{ trackerId: row.tracker_id, url: row.recording_url }]
       : [],
   )
@@ -106,23 +111,9 @@ export async function readConnection(
   if (!connection) throw new Error(`no connection ${connectionId}`)
   await keep(db, connection, now, 'companies', await readCompanies(connection))
   await keep(db, connection, now, 'numbers', await readNumbers(connection))
-  const callsSince = await since(db, connection, 'call')
-  await keep(
-    db,
-    connection,
-    now,
-    'calls',
-    await readCalls(connection, callsSince),
-  )
-  const textsSince = await since(db, connection, 'text')
-  await keep(
-    db,
-    connection,
-    now,
-    'texts',
-    await readTexts(connection, textsSince),
-  )
-  const wanted = await recordingsWanted(db, connection)
+  await keep(db, connection, now, 'calls', await readCalls(connection))
+  await keep(db, connection, now, 'texts', await readTexts(connection))
+  const wanted = await recordingsWanted(db, connection, now)
   // A few at a time, so a long history of recordings is copied quickly without flooding the call tracker.
   const workers = Array.from({ length: 4 }, async () => {
     for (let next = wanted.shift(); next; next = wanted.shift()) {

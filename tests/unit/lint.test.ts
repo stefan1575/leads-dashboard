@@ -109,6 +109,10 @@ test('lint fails a request in the call tracker module that could change anything
     `const o = { method: 'PUT' }\nexport const r = fetch('http://x', { ...o })\n`,
     `export const r = fetch(new Request('http://x', { method: 'POST' }))\n`,
     `export const r = globalThis.fetch('http://x', { method: 'POST' })\n`,
+    `export const r = fetch('http://x', { 'method': 'POST' })\n`,
+    `export const r = fetch('http://x', { ['method']: 'POST' })\n`,
+    `export const r = fetch('http://x', { [\`body\`]: 'x' })\n`,
+    `const method = 'POST'\nexport const r = fetch('http://x', { method })\n`,
   ])
     expect(await problems(file, code), code).not.toEqual([])
   expect(

@@ -182,8 +182,10 @@ const networkModules = [
 /** @type {[string, string][]} */
 const writes = [
   [
-    `CallExpression[callee.name='fetch'] > ObjectExpression > Property[key.name=/^(method|body)$/]`,
-    'The app only reads from the call tracker: every request is a GET with no body.',
+    // Only plainly named headers and signal are allowed, so no spelling of method or body (quoted,
+    // computed, shorthand) gets through.
+    `CallExpression[callee.name='fetch'] > ObjectExpression > Property:not([computed=false][key.type='Identifier'][key.name=/^(headers|signal)$/])`,
+    'The app only reads from the call tracker: every request is a GET with no body, so its options name only headers and signal.',
   ],
   [
     `CallExpression[callee.name='fetch'] > ObjectExpression > SpreadElement`,

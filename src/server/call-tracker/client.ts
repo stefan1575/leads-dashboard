@@ -52,24 +52,17 @@ export function readNumbers(access: ApiAccess): Promise<Answer> {
   return get(access, endpoint(access, 'v1/numbers'))
 }
 
-/** Calls that started at or after `since`, or every call when it's null. */
-export function readCalls(
-  access: ApiAccess,
-  since: string | null,
-): Promise<Answer> {
-  const url = endpoint(access, 'v1/calls')
-  if (since !== null) url.searchParams.set('since', since)
-  return get(access, url)
+/**
+ * Every call the call tracker lists. Its only filter is by when a call started, and a call can be
+ * listed after a later one was read, so the whole history is read each time.
+ */
+export function readCalls(access: ApiAccess): Promise<Answer> {
+  return get(access, endpoint(access, 'v1/calls'))
 }
 
-/** Texts sent at or after `since`, or every text when it's null. */
-export function readTexts(
-  access: ApiAccess,
-  since: string | null,
-): Promise<Answer> {
-  const url = endpoint(access, 'v1/texts')
-  if (since !== null) url.searchParams.set('since', since)
-  return get(access, url)
+/** Every text the call tracker lists, for the same reason as calls. */
+export function readTexts(access: ApiAccess): Promise<Answer> {
+  return get(access, endpoint(access, 'v1/texts'))
 }
 
 /**
