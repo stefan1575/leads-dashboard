@@ -1,12 +1,29 @@
+import { readdirSync } from 'node:fs'
+
 import { defineConfig } from '@playwright/test'
 
 import { e2eDir, fakePort, firstStaff, port } from './e2e/where'
+
+// A test that flips the fake call tracker's switches breaks it for every test
+// running beside it, so such a file is named `*.alone.spec.ts` and runs by
+// itself: after all the others, and after the one before it.
+export const alone = readdirSync('e2e')
+  .filter((file) => file.endsWith('.alone.spec.ts'))
+  .sort()
 
 export default defineConfig({
   testDir: 'e2e',
   forbidOnly: true,
   reporter: 'list',
   use: { baseURL: `http://localhost:${String(port)}` },
+  projects: [
+    { name: 'together', testIgnore: /\.alone\.spec\.ts$/ },
+    ...alone.map((file, i) => ({
+      name: file,
+      testMatch: file,
+      dependencies: [alone[i - 1] ?? 'together'],
+    })),
+  ],
   webServer: [
     {
       command: 'node fake/call-tracker/main.ts',
