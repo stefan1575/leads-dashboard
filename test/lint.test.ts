@@ -35,6 +35,7 @@ async function problems(
         'no-restricted-properties',
         'no-restricted-syntax',
         'boundaries/import-paths',
+        'boundaries/setup-writes',
       ].includes(m.ruleId ?? ''),
     )
     .map((m) => m.message)
@@ -251,6 +252,69 @@ describe('lint passes', () => {
       await problems(
         'src/server/call-tracker/example.ts',
         `export const read = () => fetch('/v1/calls', { method: 'GET' })\n`,
+      ),
+    ).toEqual([])
+  })
+})
+
+// Every change to a client's setup is in its history: only writeSetup writes its tables.
+describe('lint fails a write to a client setup table outside writeSetup', () => {
+  test.each([
+    [
+      'src/server/clients/example.ts',
+      'db.insert(schema.clients).values({ name: "x" })',
+    ],
+    [
+      'src/server/setup/setup.ts',
+      'db.update(schema.clients).set({ trade: "x" })',
+    ],
+    [
+      'src/server/example.ts',
+      'tx.update(schema.numberSetup).set({ ringsTo: "" })',
+    ],
+    ['test/example.test.ts', 'db.delete(schema.setupHistory)'],
+    ['tools/example.ts', 'insert(clients)'],
+    [
+      'src/server/example.ts',
+      'db.execute(sql`UPDATE clients SET name = ${name}`)',
+    ],
+    [
+      'test/example.test.ts',
+      'db.$client.query(\'insert into "public"."number_setup" values (1)\')',
+    ],
+    ['e2e/example.ts', "db.$client.exec('TRUNCATE setup_history')"],
+  ])('%s: %s', async (file, code) => {
+    expect(
+      await problems(
+        file,
+        `declare const db: any, tx: any, schema: any, sql: any, insert: any, clients: any, name: string
+export const y = () => ${code}
+`,
+      ),
+    ).not.toEqual([])
+  })
+})
+
+describe('lint passes a client setup table', () => {
+  test.each([
+    [
+      'src/server/setup/write.ts',
+      'db.insert(schema.clients).values({ name: "x" })',
+    ],
+    [
+      'src/server/setup/write.ts',
+      'tx.update(schema.numberSetup).set({ ringsTo: "" })',
+    ],
+    ['src/server/example.ts', 'db.select().from(schema.clients)'],
+    ['src/server/example.ts', 'db.insert(schema.companyLinks).values({})'],
+    ['src/server/example.ts', "db.$client.query('SELECT name FROM clients')"],
+  ])('%s: %s', async (file, code) => {
+    expect(
+      await problems(
+        file,
+        `declare const db: any, tx: any, schema: any
+export const y = () => ${code}
+`,
       ),
     ).toEqual([])
   })

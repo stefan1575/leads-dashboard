@@ -191,6 +191,20 @@ describe('the made-up world', () => {
     expect(who(make(42))).not.toEqual(who(make(43)))
   })
 
+  test('every company has a number nobody has called, and some numbers no longer take calls', async () => {
+    const fake = make(1)
+    for (let i = 0; i < 30; i++) await fake.tick()
+    const used = new Set([
+      ...fake.world.calls.map((c) => c.trackingNumberId),
+      ...fake.world.texts.map((t) => t.trackingNumberId),
+    ])
+    for (const company of fake.world.companies) {
+      const own = fake.world.numbers.filter((n) => n.companyId === company.id)
+      expect(own.some((n) => n.active && !used.has(n.id))).toBe(true)
+    }
+    expect(fake.world.numbers.some((n) => !n.active)).toBe(true)
+  })
+
   test('every Lead state has examples, at every company', () => {
     for (const seed of [1, 2, 3, 42]) {
       const fake = make(seed)

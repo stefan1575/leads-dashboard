@@ -8,11 +8,13 @@ import { and, asc, count, desc, eq, gte, isNull, ne, sql } from 'drizzle-orm'
 import { clientName } from '#/domain/client'
 import { companiesSchema } from '#/server/call-tracker'
 import { schema } from '#/server/db/database'
-import { bodyText } from '#/server/intake/deliveries'
+import { newestAnswer } from '#/server/intake/deliveries'
 import { recordingStates } from '#/server/recordings/recordings'
+import { writeSetup } from '#/server/setup/write'
 import type { RecordingState } from '#/domain/recording'
 import type { SwitcherClient } from '#/domain/client'
 import type { Database } from '#/server/db/database'
+import type { Written } from '#/server/setup/write'
 
 export type Change = { done: true } | { done: false; problem: string }
 
@@ -46,64 +48,71 @@ function isUniqueViolation(error: unknown): boolean {
   return false
 }
 
+/** A typed name in one form, or why it can't be a client's: empty, or another client's already. */
+export async function checkName(
+  db: Database,
+  typed: string,
+  except: number | null,
+): Promise<{ name: string } | { problem: string }> {
+  const name = clientName(typed)
+  if (name === null) return { problem: nameProblem }
+  if (await nameTaken(db, name, except)) return { problem: takenProblem(name) }
+  return { name }
+}
+
+/** Writes a change to a client's setup, or says why not when the name is taken meanwhile. */
+export async function writeNamed(
+  name: string,
+  write: () => Promise<Written>,
+): Promise<{ done: true; id: number } | { done: false; problem: string }> {
+  try {
+    const written = await write()
+    return written === null
+      ? { done: false, problem: 'There is no such client' }
+      : { done: true, id: written.clientId }
+  } catch (error) {
+    if (isUniqueViolation(error))
+      return { done: false, problem: takenProblem(name) }
+    throw error
+  }
+}
+
 /** Adds a client, active. */
 export async function addClient(
   db: Database,
   { name: typed, addedBy }: { name: string; addedBy: number | null },
 ): Promise<{ done: true; id: number } | { done: false; problem: string }> {
-  const name = clientName(typed)
-  if (name === null) return { done: false, problem: nameProblem }
-  if (await nameTaken(db, name, null))
-    return { done: false, problem: takenProblem(name) }
-  try {
-    const [added] = await db
-      .insert(schema.clients)
-      .values({ name, addedBy })
-      .returning({ id: schema.clients.id })
-    if (added === undefined) throw new Error('the client was not added')
-    return { done: true, id: added.id }
-  } catch (error) {
-    if (isUniqueViolation(error))
-      return { done: false, problem: takenProblem(name) }
-    throw error
-  }
+  const checked = await checkName(db, typed, null)
+  if ('problem' in checked) return { done: false, problem: checked.problem }
+  return writeNamed(checked.name, () =>
+    writeSetup(db, { by: addedBy, write: { kind: 'add', name: checked.name } }),
+  )
 }
 
 export async function renameClient(
   db: Database,
-  id: number,
-  typed: string,
+  { id, name: typed, by }: { id: number; name: string; by: number | null },
 ): Promise<Change> {
-  const name = clientName(typed)
-  if (name === null) return { done: false, problem: nameProblem }
-  if (await nameTaken(db, name, id))
-    return { done: false, problem: takenProblem(name) }
-  try {
-    const renamed = await db
-      .update(schema.clients)
-      .set({ name })
-      .where(eq(schema.clients.id, id))
-      .returning({ id: schema.clients.id })
-    return renamed.length > 0
-      ? { done: true }
-      : { done: false, problem: 'There is no such client' }
-  } catch (error) {
-    if (isUniqueViolation(error))
-      return { done: false, problem: takenProblem(name) }
-    throw error
-  }
+  const checked = await checkName(db, typed, id)
+  if ('problem' in checked) return { done: false, problem: checked.problem }
+  const renamed = await writeNamed(checked.name, () =>
+    writeSetup(db, {
+      by,
+      write: { kind: 'details', clientId: id, details: { name: checked.name } },
+    }),
+  )
+  return renamed.done ? { done: true } : renamed
 }
 
 /** Marks a client active or inactive. Its companies stay linked, so its calls and texts stay its own. */
 export async function setClientActive(
   db: Database,
-  id: number,
-  active: boolean,
+  { id, active, by }: { id: number; active: boolean; by: number | null },
 ): Promise<void> {
-  await db
-    .update(schema.clients)
-    .set({ active })
-    .where(eq(schema.clients.id, id))
+  await writeSetup(db, {
+    by,
+    write: { kind: 'details', clientId: id, details: { active } },
+  })
 }
 
 export interface ClientSummary extends SwitcherClient {
@@ -161,31 +170,9 @@ export async function findClient(
 }
 
 /** The companies' names, from the newest list of companies the call tracker answered with. */
-async function companyNames(db: Database): Promise<Map<string, string>> {
-  const [newest] = await db
-    .select()
-    .from(schema.deliveries)
-    .where(
-      and(
-        eq(schema.deliveries.request, 'GET /v1/companies'),
-        eq(schema.deliveries.accepted, true),
-      ),
-    )
-    .orderBy(desc(schema.deliveries.id))
-    .limit(1)
-  const names = new Map<string, string>()
-  if (newest === undefined) return names
-  let json: unknown
-  try {
-    json = JSON.parse(bodyText(newest))
-  } catch {
-    return names
-  }
-  const parsed = companiesSchema.safeParse(json)
-  if (parsed.success) {
-    for (const company of parsed.data.data) names.set(company.id, company.name)
-  }
-  return names
+export async function companyNames(db: Database): Promise<Map<string, string>> {
+  const listed = await newestAnswer(db, 'GET /v1/companies', companiesSchema)
+  return new Map(listed?.data.map((company) => [company.id, company.name]))
 }
 
 export interface CompanyRow {

@@ -18,6 +18,8 @@ export interface TrackingNumber {
   number: string
   /** The name the call tracker gives the number, e.g. "Google Ads". */
   source: string
+  /** Whether the number still takes calls at the call tracker. */
+  active: boolean
 }
 
 export interface Person {
@@ -62,6 +64,8 @@ export interface Text {
 export interface World {
   companies: Array<Company>
   numbers: Array<TrackingNumber>
+  /** The numbers calls and texts come in on: not those nobody has called yet. */
+  inUse: Array<TrackingNumber>
   people: Array<Person>
   calls: Array<Call>
   texts: Array<Text>
@@ -202,6 +206,7 @@ export function createWorld(seed: number, now: Date): World {
         companyId: company.id,
         number: fictionalNumber(areaCode),
         source,
+        active: true,
       })
     }
     const personCount = random.int(8, 12)
@@ -228,7 +233,28 @@ export function createWorld(seed: number, now: Date): World {
     playScenario(history, random, person, scenario, now, recent)
   }
   const { calls, texts } = history.finish()
-  return { companies, numbers, people, calls, texts }
+  const inUse = [...numbers]
+
+  // Numbers nobody has called yet, made after everything else so the rest of
+  // the world stays as it was for a seed: each company gets a new one, and
+  // every other company also has an old one that no longer takes calls.
+  companies.forEach((company, index) => {
+    const own = numbers.filter((n) => n.companyId === company.id)
+    const areaCode = own[0]?.number.slice(2, 5) ?? '555'
+    const unused = sources.filter((s) => !own.some((n) => n.source === s))
+    const add = (active: boolean): void => {
+      numbers.push({
+        id: `num_${String(numbers.length + 1)}`,
+        companyId: company.id,
+        number: fictionalNumber(areaCode),
+        source: random.pick(unused.length > 0 ? unused : sources),
+        active,
+      })
+    }
+    add(true)
+    if (index % 2 === 1) add(false)
+  })
+  return { companies, numbers, inUse, people, calls, texts }
 }
 
 type DraftCall = Omit<Call, 'id'>

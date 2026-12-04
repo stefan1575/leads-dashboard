@@ -93,7 +93,7 @@ async function agency() {
     ['co-gone', gone],
   ] as const)
     await linkCompany(db, { companyId, clientId, linkedBy: null })
-  await setClientActive(db, gone, false)
+  await setClientActive(db, { id: gone, active: false, by: null })
   await takeCalls(db, [
     // Busy: two never reached, one reached and since waiting, one reached.
     call(
