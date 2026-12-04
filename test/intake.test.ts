@@ -129,7 +129,13 @@ async function start(): Promise<{
     baseUrl: await listen(createServer(fake.handle)),
     apiKey,
   })
-  return { db, fake, poll: () => pollOnce(db, callTracker) }
+  return {
+    db,
+    fake,
+    poll: async () => {
+      await pollOnce(db, callTracker)
+    },
+  }
 }
 
 const messageById = async (db: Database, id: string) =>

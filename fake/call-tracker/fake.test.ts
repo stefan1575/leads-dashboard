@@ -293,8 +293,14 @@ async function probe(switches: Partial<Record<SwitchName, boolean>>) {
   const { fake, get, received } = await start({ switches })
   const answered = fake.world.calls.find((c) => c.hasRecording)
   if (answered === undefined) throw new Error('no answered call')
-  const api = (await get('/v1/calls')).status
-  const recording = (await get(`/v1/recordings/${answered.id}`)).status
+  // A connection closed without an answer is `dropped`.
+  const status = (response: Promise<Response>) =>
+    response.then(
+      (r): number | 'dropped' => r.status,
+      () => 'dropped' as const,
+    )
+  const api = await status(get('/v1/calls'))
+  const recording = await status(get(`/v1/recordings/${answered.id}`))
   await fake.finishCall()
   const [hook] = received
   const webhook =
@@ -307,8 +313,14 @@ async function probe(switches: Partial<Record<SwitchName, boolean>>) {
 }
 
 describe('each switch breaks its one part and nothing else', () => {
-  const working = { api: 200, recording: 200, webhook: 'signed' }
+  const working: Awaited<ReturnType<typeof probe>> = {
+    api: 200,
+    recording: 200,
+    webhook: 'signed',
+  }
   const broken: Record<SwitchName, Partial<typeof working>> = {
+    dropConnections: { api: 'dropped', recording: 'dropped' },
+    serverError: { api: 500, recording: 500 },
     wrongSigningSecret: { webhook: 'badly signed' },
     refuseApiKey: { api: 401, recording: 401 },
     rateLimit: { api: 429, recording: 429 },

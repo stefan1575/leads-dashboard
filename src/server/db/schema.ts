@@ -17,6 +17,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
+import type { HealthPart, HealthStatus } from '#/domain/health'
 import type {
   Channel,
   DomainRole,
@@ -339,4 +340,32 @@ export const setupHistory = pgTable(
     after: jsonb('after').$type<SetupValue>().notNull(),
   },
   (t) => [index('setup_history_client').on(t.clientId, t.at)],
+)
+
+/**
+ * Each part of the chain between the call tracker and the app as the newest
+ * check left it: its status, when it was last tried, what it saw (secrets
+ * masked), and while failing, since when.
+ */
+export const healthParts = pgTable('health_parts', {
+  part: text('part').$type<HealthPart>().primaryKey(),
+  status: text('status').$type<HealthStatus>().notNull(),
+  checkedAt: timestamp('checked_at', { withTimezone: true, mode: 'date' }),
+  message: text('message').notNull(),
+  since: timestamp('since', { withTimezone: true, mode: 'date' }),
+})
+
+/** Every change of a part's status, with what the check saw then. */
+export const healthChanges = pgTable(
+  'health_changes',
+  {
+    id: serial('id').primaryKey(),
+    part: text('part').$type<HealthPart>().notNull(),
+    at: timestamp('at', { withTimezone: true, mode: 'date' }).notNull(),
+    /** Null when the part had never been checked. */
+    from: text('from').$type<HealthStatus>(),
+    to: text('to').$type<HealthStatus>().notNull(),
+    message: text('message').notNull(),
+  },
+  (t) => [index('health_changes_at').on(t.at)],
 )

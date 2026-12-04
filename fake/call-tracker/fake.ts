@@ -10,12 +10,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Call, Direction, Person, Text, World } from './world.ts'
 
 export const switchNames = [
+  /** The API closes every connection without answering, as if it were down. */
+  'dropConnections',
   /** Webhooks are signed with a secret the app doesn't know. */
   'wrongSigningSecret',
   /** The API refuses every API key. */
   'refuseApiKey',
   /** The API answers every request with 429 Too Many Requests. */
   'rateLimit',
+  /** The API answers every request with 500 Internal Server Error. */
+  'serverError',
   /** Recordings are gone: fetching one answers 404. */
   'recordingGone',
   /** No webhooks are sent. */
@@ -67,6 +71,8 @@ export function createFake(options: FakeOptions): Fake {
   const clock = options.clock ?? (() => new Date())
   const world = createWorld(options.seed, clock())
   const switches: Switches = {
+    dropConnections: false,
+    serverError: false,
     wrongSigningSecret: false,
     refuseApiKey: false,
     rateLimit: false,
@@ -210,16 +216,25 @@ export function createFake(options: FakeOptions): Fake {
       send(response, 404, { error: 'Not found' })
       return
     }
-    if (
-      switches.refuseApiKey ||
-      request.headers.authorization !== `Bearer ${options.apiKey}`
-    ) {
-      send(response, 401, { error: 'Invalid API key' })
+    if (switches.dropConnections) {
+      request.socket.destroy()
+      return
+    }
+    const authorization = request.headers.authorization ?? ''
+    if (switches.refuseApiKey || authorization !== `Bearer ${options.apiKey}`) {
+      // Like many a real API, it says back the key it was given.
+      send(response, 401, {
+        error: `Invalid API key: ${authorization.replace(/^Bearer /, '')}`,
+      })
       return
     }
     if (switches.rateLimit) {
       response.setHeader('retry-after', '30')
       send(response, 429, { error: 'Rate limit exceeded' })
+      return
+    }
+    if (switches.serverError) {
+      send(response, 500, { error: 'Internal server error' })
       return
     }
     if (method !== 'GET') {

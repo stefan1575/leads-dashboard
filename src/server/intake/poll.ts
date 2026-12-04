@@ -16,17 +16,22 @@ import { recordingGone } from '#/domain/recording'
 import { refusedRecordingAnswers } from '#/server/recordings/recordings'
 import { keep } from './deliveries'
 import { deriveMessages } from './messages'
+import type { Delivery } from './deliveries'
 import type { Answer, CallTracker } from '#/server/call-tracker'
 import type { Database } from '#/server/db/database'
 import type { z } from 'zod'
 
 const decoder = new TextDecoder()
 
-/** Keeps an answer; it is accepted when it is a 200 holding what `shape` describes. */
+/**
+ * Keeps an answer; it is accepted when it is a 200 holding what `shape`
+ * describes. What is kept is added to `seen`.
+ */
 async function keepAnswer<T extends z.ZodType>(
   db: Database,
   answer: Answer,
   shape: T,
+  seen: Array<Delivery>,
 ): Promise<{
   kept: Awaited<ReturnType<typeof keep>>
   data: z.infer<T> | null
@@ -56,6 +61,7 @@ async function keepAnswer<T extends z.ZodType>(
     accepted: refusal === null,
     refusal,
   })
+  seen.push(kept)
   return { kept, data }
 }
 
@@ -64,9 +70,10 @@ async function readPages(
   db: Database,
   read: (page: number) => Promise<Answer>,
   shape: typeof callsPageSchema | typeof textsPageSchema,
+  seen: Array<Delivery>,
 ): Promise<void> {
   for (let page = 1; ; page++) {
-    const { kept, data } = await keepAnswer(db, await read(page), shape)
+    const { kept, data } = await keepAnswer(db, await read(page), shape, seen)
     if (data === null) return
     await deriveMessages(db, kept)
     if (!data.hasMore) return
@@ -82,12 +89,19 @@ async function readPages(
 const sinceAfter = (newest: Date | null): string | null =>
   newest === null ? null : new Date(newest.getTime() - 1).toISOString()
 
+/**
+ * The timed read: the call tracker's companies, numbers, calls and texts, and
+ * the recordings the app lacks. Gives back the answers to the lists and calls
+ * it asked for, in the order they came, as kept; throws
+ * `CallTrackerUnreachable` when a request got no answer at all.
+ */
 export async function pollOnce(
   db: Database,
   callTracker: CallTracker,
-): Promise<void> {
-  await keepAnswer(db, await callTracker.companies(), companiesSchema)
-  await keepAnswer(db, await callTracker.numbers(), numbersSchema)
+): Promise<Array<Delivery>> {
+  const seen: Array<Delivery> = []
+  await keepAnswer(db, await callTracker.companies(), companiesSchema, seen)
+  await keepAnswer(db, await callTracker.numbers(), numbersSchema, seen)
 
   // Calls the API has already listed are not asked for again; a call only the webhook has sent is.
   const callsSince = sinceAfter(await newestListedCall(db))
@@ -95,8 +109,9 @@ export async function pollOnce(
     db,
     (page) => callTracker.calls(callsSince, page),
     callsPageSchema,
+    seen,
   )
-  await readWebhookCalls(db, callTracker)
+  await readWebhookCalls(db, callTracker, seen)
 
   const [texts] = await db
     .select({ since: max(schema.messages.occurredAt) })
@@ -107,9 +122,11 @@ export async function pollOnce(
     db,
     (page) => callTracker.texts(textsSince, page),
     textsPageSchema,
+    seen,
   )
 
   await copyRecordings(db, callTracker)
+  return seen
 }
 
 /** When the newest call the API has listed finished. */
@@ -133,6 +150,7 @@ async function newestListedCall(db: Database): Promise<Date | null> {
 async function readWebhookCalls(
   db: Database,
   callTracker: CallTracker,
+  seen: Array<Delivery>,
 ): Promise<void> {
   const behind = await db
     .select({ id: schema.messages.id })
@@ -148,6 +166,7 @@ async function readWebhookCalls(
       db,
       await callTracker.call(id),
       callSchema,
+      seen,
     )
     if (data !== null) await deriveMessages(db, kept)
   }
@@ -213,6 +232,23 @@ async function receivedRecording(
     .orderBy(desc(schema.deliveries.id))
     .limit(1)
   return received?.id ?? null
+}
+
+/**
+ * Asks once more for a recording the call tracker refused, even one it said
+ * was gone, and keeps the copy when it is one now.
+ */
+export async function askAgainForRecording(
+  db: Database,
+  callTracker: CallTracker,
+  callId: string,
+): Promise<void> {
+  const deliveryId = await askForRecording(db, callTracker, callId)
+  if (deliveryId === null) return
+  await db
+    .insert(schema.recordings)
+    .values({ callId, deliveryId })
+    .onConflictDoNothing()
 }
 
 /** Asks the call tracker for a recording, keeping its answer; the delivery's id when it is one. */

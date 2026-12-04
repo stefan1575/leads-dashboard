@@ -14,6 +14,7 @@ const agencyPages = [
   { to: '/deliveries', label: 'Deliveries' },
   { to: '/global', label: 'Global' },
   { to: '/staff', label: 'Staff' },
+  { to: '/health', label: 'Health' },
 ] as const
 
 /** A client's pages, in the sidebar when that client is picked. */
@@ -23,6 +24,18 @@ const clientPages = [
   { to: '/client/$clientId/overview', label: 'Overview' },
   { to: '/client/$clientId/setup', label: 'Setup' },
 ] as const
+
+/** Health's red mark, shown in every menu while some part is failing. */
+function FailingMark() {
+  return (
+    <span
+      role="img"
+      aria-label="Something is failing"
+      title="Something is failing"
+      className="ml-2 inline-block h-2 w-2 rounded-full bg-red-600 align-middle"
+    />
+  )
+}
 
 const pageLink =
   'block rounded px-3 py-2 text-sm text-neutral-700 hover:bg-neutral-100'
@@ -39,6 +52,7 @@ export function Layout({
   staff,
   clients,
   clientId,
+  healthFailing,
   children,
 }: {
   staff: { email: string } | null
@@ -46,6 +60,8 @@ export function Layout({
   clients: Array<SwitcherClient>
   /** The client whose page is open; undefined on the agency's pages. */
   clientId: number | undefined
+  /** Whether Health's red mark shows. */
+  healthFailing: boolean
   children: ReactNode
 }) {
   const current =
@@ -102,6 +118,9 @@ export function Layout({
                       activeOptions={{ exact: page.to === '/' }}
                     >
                       {page.label}
+                      {page.to === '/health' && healthFailing ? (
+                        <FailingMark />
+                      ) : null}
                     </Link>
                   </li>
                 ))
@@ -119,6 +138,17 @@ export function Layout({
                   </li>
                 ))}
           </ul>
+          {current === null ? null : (
+            // Health is the agency's, and shows from a client's pages too.
+            <ul className="mt-3 border-t border-neutral-200 pt-3">
+              <li>
+                <Link to="/health" className={pageLink}>
+                  Health
+                  {healthFailing ? <FailingMark /> : null}
+                </Link>
+              </li>
+            </ul>
+          )}
         </nav>
         <main className="min-w-0 flex-1 p-8">{children}</main>
       </div>

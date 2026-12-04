@@ -16,6 +16,19 @@ export interface Answer {
   bytes: Uint8Array
 }
 
+/** The call tracker gave no answer at all: it couldn't be reached, or closed the connection. */
+export class CallTrackerUnreachable extends Error {
+  constructor(request: string, cause: unknown) {
+    const reason =
+      cause instanceof Error
+        ? cause.cause instanceof Error
+          ? `${cause.message}: ${cause.cause.message}`
+          : cause.message
+        : String(cause)
+    super(`${request} got no answer: ${reason}`, { cause })
+  }
+}
+
 /** Where one call is read from. */
 export const callPath = (callId: string): string =>
   `/v1/calls/${encodeURIComponent(callId)}`
@@ -46,15 +59,20 @@ export function createCallTracker(options: CallTrackerOptions): CallTracker {
       if (value !== null) params.set(key, value)
     }
     const search = params.size > 0 ? `?${params.toString()}` : ''
-    const response = await fetch(new URL(path + search, options.baseUrl), {
-      method: 'GET',
-      headers: { authorization: `Bearer ${options.apiKey}` },
-    })
-    return {
-      request: `GET ${path}${search}`,
-      status: response.status,
-      contentType: response.headers.get('content-type') ?? '',
-      bytes: new Uint8Array(await response.arrayBuffer()),
+    const request = `GET ${path}${search}`
+    try {
+      const response = await fetch(new URL(path + search, options.baseUrl), {
+        method: 'GET',
+        headers: { authorization: `Bearer ${options.apiKey}` },
+      })
+      return {
+        request,
+        status: response.status,
+        contentType: response.headers.get('content-type') ?? '',
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      }
+    } catch (error) {
+      throw new CallTrackerUnreachable(request, error)
     }
   }
 
