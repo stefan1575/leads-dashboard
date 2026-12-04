@@ -49,6 +49,12 @@ export interface FakeOptions {
   switches?: Partial<Switches>
   /** The time now; the history is made up counting back from its first answer. */
   clock?: () => Date
+  /**
+   * False starts with nobody having called or texted yet, for a test about
+   * what happens from now on: the first read then has no history of calls
+   * and recordings to copy. The same companies, numbers and people either way.
+   */
+  history?: boolean
 }
 
 export interface Fake {
@@ -70,6 +76,10 @@ const perPage = 100
 export function createFake(options: FakeOptions): Fake {
   const clock = options.clock ?? (() => new Date())
   const world = createWorld(options.seed, clock())
+  if (options.history === false) {
+    world.calls = []
+    world.texts = []
+  }
   const switches: Switches = {
     dropConnections: false,
     serverError: false,

@@ -85,6 +85,10 @@ async function start() {
     apiKey,
     webhookUrl: `${webhookUrl}/api/webhooks/call-tracker`,
     webhookSecret: secret,
+    // Each check is about the calls made in the test, so the first one copies
+    // no history: 48 recordings that took most of a test's time, and past its
+    // timeout when the machine was busy.
+    history: false,
   })
   const callTracker = createCallTracker({
     baseUrl: await listen(createServer(fake.handle)),
@@ -257,8 +261,9 @@ test('locates a dropped recording connection', async () => {
 
 test('reports a refused download even when another recording succeeds', async () => {
   const { db, fake, statuses } = await start()
-  while (!(await fake.finishCall()).hasRecording) {
-    // Make sure there is a recording to fetch.
+  for (let recorded = 0; recorded < 2;) {
+    // Two recordings to fetch: one refused, the other not.
+    if ((await fake.finishCall()).hasRecording) recorded++
   }
   let blockedUrl: string | undefined
   let otherDownloads = 0

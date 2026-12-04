@@ -105,6 +105,42 @@ describe('the API', () => {
     )
   })
 
+  test('without its history, lists the same companies, numbers and people, and only the calls and texts made since', async () => {
+    const full = createFake({
+      seed: 1,
+      apiKey,
+      webhookUrl: null,
+      webhookSecret: secret,
+    })
+    const fake = createFake({
+      seed: 1,
+      apiKey,
+      webhookUrl: null,
+      webhookSecret: secret,
+      history: false,
+    })
+    const url = await listen(createServer(fake.handle))
+    const get = (path: string) =>
+      fetch(`${url}${path}`, { headers: { authorization: `Bearer ${apiKey}` } })
+    expect(fake.world.companies).toEqual(full.world.companies)
+    expect(fake.world.numbers).toEqual(full.world.numbers)
+    expect(fake.world.people).toEqual(full.world.people)
+    expect(
+      (await json<{ data: Array<Call> }>(await get('/v1/calls'))).data,
+    ).toEqual([])
+    expect(
+      (await json<{ data: Array<Text> }>(await get('/v1/texts'))).data,
+    ).toEqual([])
+    const call = await fake.finishCall()
+    const text = fake.sendText()
+    expect(
+      (await json<{ data: Array<Call> }>(await get('/v1/calls'))).data,
+    ).toEqual([call])
+    expect(
+      (await json<{ data: Array<Text> }>(await get('/v1/texts'))).data,
+    ).toEqual([text])
+  })
+
   test('filters by company and by time, and finds one call', async () => {
     const { fake, get } = await start()
     const company = fake.world.companies[0]
