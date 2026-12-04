@@ -171,12 +171,11 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
   }
 
   // Someone the client called back and reached: both sides of their conversation.
-  // The All tab's Leads come slowly here, as they may on a busy machine: the
-  // Lead is still listed on the tab before, so it is opened from All only
-  // once All is the tab shown.
+  // The All tab's Leads come slowly here, as they may on a busy machine: All
+  // is marked as the shown tab at once, while the tab before is still listed,
+  // so the Lead is opened only once its link is All's, which names no tab.
   const calledBack = await calledBackNumber(request, companyId)
-  const slowly = '**/_serverFn/**'
-  await page.route(slowly, async (route) => {
+  await page.route('**/_serverFn/**', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500))
     await route.continue()
   })
@@ -184,13 +183,16 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
     .getByRole('navigation', { name: 'Lead states' })
     .getByRole('link', { name: /^All \d+$/ })
     .click()
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Lead states' })
-      .locator('[aria-current="page"]'),
-  ).toContainText('All', { timeout: 20_000 })
-  await page.unroute(slowly)
-  await page.getByRole('link', { name: calledBack, exact: true }).click()
+  const calledBackLink = page.getByRole('link', {
+    name: calledBack,
+    exact: true,
+  })
+  await expect(calledBackLink).toHaveAttribute('href', /\/lead\/\d+$/, {
+    timeout: 20_000,
+  })
+  // Requests still held back finish before the rest goes at full speed.
+  await page.unrouteAll({ behavior: 'wait' })
+  await calledBackLink.click()
   await expect(page.getByRole('link', { name: /All Leads$/ })).toBeVisible()
   const audio = page.getByLabel(/^Recording of the call at /).first()
   await expect(async () => {
