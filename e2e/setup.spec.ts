@@ -51,7 +51,7 @@ test("staff edit a client's details and a number, and see both in its History", 
   // and there is no way to add or remove one.
   const numbers = page.getByRole('table', { name: 'Numbers' })
   const numberRows = numbers.getByRole('row').filter({
-    has: page.getByRole('button', { name: /^Save / }),
+    has: page.getByRole('button', { name: /^Edit \+/ }),
   })
   await expect(numberRows.first()).toBeVisible()
   await expect(numberRows.filter({ hasText: 'None yet' }).first()).toBeVisible()
@@ -60,12 +60,19 @@ test("staff edit a client's details and a number, and see both in its History", 
     section.getByRole('button', { name: /add|remove|delete/i }),
   ).toHaveCount(0)
 
-  // Edit the business details.
-  await page.getByLabel('Trade').fill('Electrical')
-  await page.getByLabel('Service area').fill('North Austin and Round Rock')
-  await page.getByLabel("Owner's name").fill('Dana Fairbrook')
-  await page.getByLabel('Sites').fill('setup-test-electric.test')
-  await page.getByRole('button', { name: 'Save details' }).click()
+  // Edit the business details, each on its own.
+  const details = page.getByRole('region', { name: 'Business details' })
+  const edit = async (label: string, typed: string) => {
+    await page.getByRole('button', { name: `Edit ${label}` }).click()
+    await page.getByLabel(label, { exact: true }).fill(typed)
+    await page.getByRole('button', { name: `Save ${label}` }).click()
+    await expect(page.getByLabel(label, { exact: true })).toHaveCount(0)
+  }
+  await edit('Trade', 'Electrical')
+  await edit("Owner's name", 'Dana Fairbrook')
+  await edit('Sites', 'setup-test-electric.test\nsetup-test-electric.example')
+  await expect(details).toContainText('Electrical')
+  await expect(details).toContainText('Dana Fairbrook')
   const history = page.getByRole('table', { name: 'History' })
   const line = (what: string | RegExp) =>
     history.getByRole('row').filter({ hasText: what })
@@ -80,6 +87,7 @@ test("staff edit a client's details and a number, and see both in its History", 
     .split('\n')[0]
     ?.trim()
   if (number === undefined) throw new Error('a number in the first row')
+  await page.getByRole('button', { name: `Edit ${number}` }).click()
   await page
     .getByLabel(`Where ${number} is shown`)
     .fill('Google Ads\nTruck wrap')
@@ -107,46 +115,53 @@ test("staff edit a client's details and a number, and see both in its History", 
   await page.getByRole('heading', { name: 'History' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: test.info().outputPath('history.png') })
 
-  const otherTab = await page.context().newPage()
-  await watchTheApp(otherTab)
-  await otherTab.goto(page.url())
-  await waitForTheApp(otherTab)
-  await expect(otherTab.getByLabel('Trade')).toHaveValue('Electrical')
-  await page.getByLabel('Trade').fill('Commercial electrical')
-  await page.getByRole('button', { name: 'Save details' }).click()
-  await expect(
-    history.getByRole('cell', { name: 'Commercial electrical', exact: true }),
-  ).toBeVisible()
-  await otherTab.getByLabel('Service area').fill('Cedar Park')
-  await otherTab.getByRole('button', { name: 'Save details' }).click()
-  await expect(
-    otherTab
-      .getByRole('table', { name: 'History' })
-      .getByRole('cell', { name: 'Cedar Park', exact: true }),
-  ).toBeVisible()
-  await otherTab.reload()
-  await expect(otherTab.getByLabel('Trade')).toHaveValue(
-    'Commercial electrical',
-  )
-
-  // A reload after a number's save brings in another tab's details save, and keeps what is typed here.
-  await waitForTheApp(otherTab)
-  const draft = otherTab.getByLabel('Service area')
+  // Another tab starts editing Trade and Service area; this one then saves Trade.
+  const other = await page.context().newPage()
+  await watchTheApp(other)
+  await other.goto(page.url())
+  await waitForTheApp(other)
+  await other.getByRole('button', { name: 'Edit Trade' }).click()
+  await other.getByLabel('Trade', { exact: true }).fill('Plumbing')
+  await other.getByRole('button', { name: 'Edit Service area' }).click()
+  const draft = other.getByLabel('Service area', { exact: true })
   await draft.fill('Leander')
-  await page.getByLabel('Trade').fill('Industrial electrical')
-  await page.getByRole('button', { name: 'Save details' }).click()
+  await edit('Trade', 'Commercial electrical')
+
+  // A number saved there brings in what this tab saved, and keeps both drafts.
+  await other.getByRole('button', { name: `Edit ${number}` }).click()
+  await other.getByLabel(`What ${number} rings`).fill('(512) 555-0199')
+  await other.getByRole('button', { name: `Save ${number}` }).click()
+  const otherHistory = other.getByRole('table', { name: 'History' })
   await expect(
-    history.getByRole('cell', { name: 'Industrial electrical', exact: true }),
+    otherHistory.getByRole('cell', {
+      name: 'Commercial electrical',
+      exact: true,
+    }),
   ).toBeVisible()
-  await otherTab.getByLabel(`Where ${number} is shown`).fill('Workshop sign')
-  await otherTab.getByRole('button', { name: `Save ${number}` }).click()
   await expect(
-    otherTab
-      .getByRole('table', { name: 'History' })
-      .getByRole('cell', { name: 'Workshop sign', exact: true }),
+    otherHistory.getByRole('cell', { name: '+15125550199', exact: true }),
   ).toBeVisible()
-  await expect(otherTab.getByLabel('Trade')).toHaveValue(
-    'Industrial electrical',
-  )
   await expect(draft).toHaveValue('Leander')
+  await expect(other.getByLabel('Trade', { exact: true })).toHaveValue(
+    'Plumbing',
+  )
+  await expect(
+    other.getByText(
+      'Someone else has saved it as “Commercial electrical” since you started editing.',
+    ),
+  ).toBeVisible()
+
+  // Its Trade save is refused rather than undo this tab's, and says why.
+  await other.getByRole('button', { name: 'Save Trade' }).click()
+  await expect(
+    other.getByRole('alert').filter({ hasText: 'Not saved' }),
+  ).toContainText('someone else changed Trade to “Commercial electrical”')
+  await expect(
+    otherHistory.getByRole('cell', { name: 'Plumbing', exact: true }),
+  ).toHaveCount(0)
+  await other.reload()
+  await waitForTheApp(other)
+  await expect(
+    other.getByRole('region', { name: 'Business details' }),
+  ).toContainText('Commercial electrical')
 })
