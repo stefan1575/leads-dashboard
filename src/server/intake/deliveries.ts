@@ -217,6 +217,8 @@ export async function rebuildMessages(db: Db, agencyId: string): Promise<void> {
       )
       .eq('agency_id', agencyId)
       .eq('accepted', true)
+      // Recordings derive nothing: a call's recording is found by the delivery that holds it.
+      .neq('kind', 'recording')
       .gt('id', after)
       .order('id')
       .limit(pageSize)

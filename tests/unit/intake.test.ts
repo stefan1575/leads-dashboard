@@ -153,7 +153,7 @@ test('a webhook is kept exactly as sent, and its call becomes a Message in the a
   ])
 })
 
-test('a call that arrives by webhook and again by API is one Message, shown as the API describes it, in either order', async ({
+test('a call sent by webhook and then read from the API is one Message, shown as the API describes it', async ({
   onTestFinished,
 }) => {
   const app = await newAppWebhook(onTestFinished, now)
@@ -169,7 +169,12 @@ test('a call that arrives by webhook and again by API is one Message, shown as t
   expect(await messageOfCall(webhookFirst, added.call.id)).toMatchObject([
     { customer_name: 'Casey Testwood', from_channel: 'api' },
   ])
+})
 
+test('a call read from the API and then sent by webhook is one Message, still shown as the API describes it', async ({
+  onTestFinished,
+}) => {
+  const app = await newAppWebhook(onTestFinished, now)
   const apiFirst = await newAgency(onTestFinished, { app, now })
   await readConnection(apiFirst.admin, apiFirst.connectionId, now)
   const [listed] = await apiFirst.account.calls()
