@@ -164,4 +164,43 @@ test("staff edit a client's details and a number, and see both in its History", 
   await expect(
     other.getByRole('region', { name: 'Business details' }),
   ).toContainText('Commercial electrical')
+
+  // Another tab changes both of a number's parts while this one edits only
+  // Where shown: after the refusal, its retry keeps the other tab's Rings to.
+  const where = `Where ${number} is shown`
+  const rings = `What ${number} rings`
+  const editNumber = `Edit ${number}`
+  const saveNumber = `Save ${number}`
+  await other.getByRole('button', { name: editNumber }).click()
+  await other.getByLabel(where).fill('Yard sign')
+  await page.reload()
+  await waitForTheApp(page)
+  await page.getByRole('button', { name: editNumber }).click()
+  await page.getByLabel(where).fill('Billboard')
+  await page.getByLabel(rings).fill('(512) 555-0177')
+  await page.getByRole('button', { name: saveNumber }).click()
+  await expect(page.getByLabel(where)).toHaveCount(0)
+
+  await other.getByRole('button', { name: saveNumber }).click()
+  await expect(
+    other.getByRole('alert').filter({ hasText: 'Not saved' }),
+  ).toContainText('changed Where shown')
+  await expect(other.getByLabel(where)).toHaveValue('Yard sign')
+  await expect(other.getByLabel(rings)).toHaveValue('+15125550177')
+  await other.screenshot({
+    path: test.info().outputPath('number-conflict.png'),
+    fullPage: true,
+  })
+  await other.getByRole('button', { name: saveNumber }).click()
+  await expect(other.getByLabel(where)).toHaveCount(0)
+  const savedRow = other
+    .getByRole('table', { name: 'Numbers' })
+    .getByRole('row')
+    .filter({ hasText: number })
+  await expect(savedRow).toContainText('Yard sign')
+  await expect(savedRow).toContainText('+15125550177')
+  await other.screenshot({
+    path: test.info().outputPath('number-retried.png'),
+    fullPage: true,
+  })
 })

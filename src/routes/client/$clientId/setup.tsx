@@ -567,7 +567,18 @@ function NumberLine({
                       setEditing(null)
                     },
                     stale: (now) => {
-                      setEditing({ from: now, shownWhere, ringsTo })
+                      // Keep what was edited; a part left as it was
+                      // follows what is saved now, so the retry doesn't
+                      // put back what someone else changed.
+                      setEditing({
+                        from: now,
+                        shownWhere:
+                          shownWhere === from.shownWhere.join('\n')
+                            ? now.shownWhere.join('\n')
+                            : shownWhere,
+                        ringsTo:
+                          ringsTo === from.ringsTo ? now.ringsTo : ringsTo,
+                      })
                     },
                   },
                 )
