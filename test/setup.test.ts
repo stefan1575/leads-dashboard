@@ -202,6 +202,28 @@ describe('the numbers', () => {
   })
 })
 
+describe('the business details', () => {
+  test('a save leaves a detail it does not name as it is', async () => {
+    const { db, id, staffId } = await withClient()
+    await saveDetails(db, {
+      clientId: id,
+      typed: { trade: 'Commercial electrical' },
+      by: staffId,
+    })
+    expect(
+      await saveDetails(db, {
+        clientId: id,
+        typed: { serviceArea: 'Cedar Park' },
+        by: staffId,
+      }),
+    ).toEqual({ done: true })
+    expect((await setupOf(db, id)).details).toMatchObject({
+      trade: 'Commercial electrical',
+      serviceArea: 'Cedar Park',
+    })
+  })
+})
+
 describe('the history', () => {
   test('has every change, with who, when, before and after, newest first', async () => {
     const { db, id, staffId } = await withClient()

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { signInWith, waitForTheApp } from './sign-in'
+import { signInWith, waitForTheApp, watchTheApp } from './sign-in'
 import { firstLink } from './where'
 
 test("staff edit a client's details and a number, and see both in its History", async ({
@@ -106,4 +106,26 @@ test("staff edit a client's details and a number, and see both in its History", 
   })
   await page.getByRole('heading', { name: 'History' }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: test.info().outputPath('history.png') })
+
+  const otherTab = await page.context().newPage()
+  await watchTheApp(otherTab)
+  await otherTab.goto(page.url())
+  await waitForTheApp(otherTab)
+  await expect(otherTab.getByLabel('Trade')).toHaveValue('Electrical')
+  await page.getByLabel('Trade').fill('Commercial electrical')
+  await page.getByRole('button', { name: 'Save details' }).click()
+  await expect(
+    history.getByRole('cell', { name: 'Commercial electrical', exact: true }),
+  ).toBeVisible()
+  await otherTab.getByLabel('Service area').fill('Cedar Park')
+  await otherTab.getByRole('button', { name: 'Save details' }).click()
+  await expect(
+    otherTab
+      .getByRole('table', { name: 'History' })
+      .getByRole('cell', { name: 'Cedar Park', exact: true }),
+  ).toBeVisible()
+  await otherTab.reload()
+  await expect(otherTab.getByLabel('Trade')).toHaveValue(
+    'Commercial electrical',
+  )
 })

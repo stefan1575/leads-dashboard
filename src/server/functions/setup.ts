@@ -41,14 +41,17 @@ export const saveClientDetails = createServerFn({ method: 'POST' })
   .validator(
     z.object({
       id: z.number().int(),
-      details: z.object({
-        name: z.string(),
-        active: z.boolean(),
-        trade: z.string(),
-        serviceArea: z.string(),
-        sites: z.string(),
-        ownerName: z.string(),
-      }),
+      /** Only the details the editor changed. */
+      details: z
+        .object({
+          name: z.string(),
+          active: z.boolean(),
+          trade: z.string(),
+          serviceArea: z.string(),
+          sites: z.string(),
+          ownerName: z.string(),
+        })
+        .partial(),
     }),
   )
   .handler(async ({ data }): Promise<Change> => {
@@ -56,7 +59,10 @@ export const saveClientDetails = createServerFn({ method: 'POST' })
     const { db } = await getApp()
     return saveDetails(db, {
       clientId: data.id,
-      typed: data.details,
+      // Drop the keys zod leaves as undefined, so each key means a change.
+      typed: Object.fromEntries(
+        Object.entries(data.details).filter(([, value]) => value !== undefined),
+      ),
       by: by.id,
     })
   })

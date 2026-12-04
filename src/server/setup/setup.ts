@@ -185,34 +185,39 @@ export interface TypedDetails {
   ownerName: string
 }
 
-/** Saves a client's business details; only what changed is written, and each change is in its history. */
+/**
+ * Saves the business details an editor changed; a detail left out stays as it
+ * is, so a page loaded before someone else's save doesn't undo it. Only what
+ * changed is written, and each change is in its history.
+ */
 export async function saveDetails(
   db: Database,
   {
     clientId,
     typed,
     by,
-  }: { clientId: number; typed: TypedDetails; by: number | null },
+  }: { clientId: number; typed: Partial<TypedDetails>; by: number | null },
 ): Promise<Change> {
+  const details: Partial<BusinessDetails> = {}
+  if (typed.active !== undefined) details.active = typed.active
+  if (typed.trade !== undefined) details.trade = oneLine(typed.trade)
+  if (typed.serviceArea !== undefined)
+    details.serviceArea = oneLine(typed.serviceArea)
+  if (typed.sites !== undefined) details.sites = lines(typed.sites)
+  if (typed.ownerName !== undefined)
+    details.ownerName = oneLine(typed.ownerName)
+  const write = () =>
+    writeSetup(db, { by, write: { kind: 'details', clientId, details } })
+  if (typed.name === undefined) {
+    const written = await write()
+    return written === null
+      ? { done: false, problem: 'There is no such client' }
+      : { done: true }
+  }
   const checked = await checkName(db, typed.name, clientId)
   if ('problem' in checked) return { done: false, problem: checked.problem }
-  const saved = await writeNamed(checked.name, () =>
-    writeSetup(db, {
-      by,
-      write: {
-        kind: 'details',
-        clientId,
-        details: {
-          name: checked.name,
-          active: typed.active,
-          trade: oneLine(typed.trade),
-          serviceArea: oneLine(typed.serviceArea),
-          sites: lines(typed.sites),
-          ownerName: oneLine(typed.ownerName),
-        },
-      },
-    }),
-  )
+  details.name = checked.name
+  const saved = await writeNamed(checked.name, write)
   return saved.done ? { done: true } : saved
 }
 

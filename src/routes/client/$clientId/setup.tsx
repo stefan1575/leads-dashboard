@@ -44,7 +44,11 @@ function Setup() {
           is kept in its History, with who made it and when.
         </p>
       </div>
-      <Details setup={setup} />
+      <Details
+        // A new key after anyone's save, so the form starts from what is saved now.
+        key={JSON.stringify(setup.details)}
+        setup={setup}
+      />
       <Numbers setup={setup} />
       <History setup={setup} />
     </div>
@@ -116,6 +120,15 @@ function Details({ setup }: { setup: SetupPage }) {
   const [sites, setSites] = useState(details.sites.join('\n'))
   const [ownerName, setOwnerName] = useState(details.ownerName)
   const save = useSave()
+  // Only what this editor changed, so a save doesn't undo another one made since the page loaded.
+  const edited = {
+    ...(name === details.name ? {} : { name }),
+    ...(active === details.active ? {} : { active }),
+    ...(trade === details.trade ? {} : { trade }),
+    ...(serviceArea === details.serviceArea ? {} : { serviceArea }),
+    ...(sites === details.sites.join('\n') ? {} : { sites }),
+    ...(ownerName === details.ownerName ? {} : { ownerName }),
+  }
   const field = (
     label: string,
     value: string,
@@ -144,7 +157,7 @@ function Details({ setup }: { setup: SetupPage }) {
             saveClientDetails({
               data: {
                 id: setup.id,
-                details: { name, active, trade, serviceArea, sites, ownerName },
+                details: edited,
               },
             }),
           )
