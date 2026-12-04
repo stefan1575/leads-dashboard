@@ -171,11 +171,25 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
   }
 
   // Someone the client called back and reached: both sides of their conversation.
+  // The All tab's Leads come slowly here, as they may on a busy machine: the
+  // Lead is still listed on the tab before, so it is opened from All only
+  // once All is the tab shown.
   const calledBack = await calledBackNumber(request, companyId)
+  const slowly = '**/_serverFn/**'
+  await page.route(slowly, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
   await page
     .getByRole('navigation', { name: 'Lead states' })
     .getByRole('link', { name: /^All \d+$/ })
     .click()
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Lead states' })
+      .locator('[aria-current="page"]'),
+  ).toContainText('All', { timeout: 20_000 })
+  await page.unroute(slowly)
   await page.getByRole('link', { name: calledBack, exact: true }).click()
   await expect(page.getByRole('link', { name: /All Leads$/ })).toBeVisible()
   const audio = page.getByLabel(/^Recording of the call at /).first()
