@@ -1,0 +1,5 @@
+{
+  "check": "node scripts/check.ts",
+  "test": ["node", "scripts/test-file.ts", "{file}", "{junit}"],
+  "show": "Run `node scripts/serve.ts` in the background: it starts this checkout's own fresh local Supabase stack, runs the app on a free port and prints one JSON line with the app's URL and the stack's URL and keys. Make any user or rows a screen needs through the stack with the secret key (tests/support/users.ts shows how), and use only made-up people and data. Screenshot each screen with `node scripts/shoot.ts <url> <file.png>`, writing the files outside the repo. Publish them with `node scripts/proof.ts <file.png>...`, which commits them to the orphan branch `proof` and prints Markdown image links for the PR. Stop serve.ts when done; if it was killed, run `pnpm exec supabase stack destroy --yes`."
+}

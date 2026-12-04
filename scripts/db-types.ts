@@ -1,0 +1,29 @@
+// Writes src/database.types.ts from supabase/migrations: node scripts/db-types.ts
+import { readFileSync, writeFileSync } from 'node:fs'
+import { format, resolveConfig } from 'prettier'
+import { destroyStack, freshStack, output } from './stack.ts'
+
+export const typesFile = 'src/database.types.ts'
+
+/** The types the local stack generates from its schema, formatted as the repo formats them. */
+export async function generatedTypes(): Promise<string> {
+  const text = output('pnpm exec supabase gen types typescript --local')
+  return format(text, {
+    ...(await resolveConfig(typesFile)),
+    filepath: typesFile,
+  })
+}
+
+export function committedTypes(): string {
+  return readFileSync(typesFile, 'utf8')
+}
+
+if (import.meta.main) {
+  try {
+    freshStack()
+    writeFileSync(typesFile, await generatedTypes())
+    console.log(`wrote ${typesFile}`)
+  } finally {
+    destroyStack()
+  }
+}
