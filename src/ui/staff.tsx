@@ -4,6 +4,7 @@ import type {
   RemoveResult,
   StaffMember,
 } from '../server/functions/staff.ts'
+import { useHydrated } from './hydrated.ts'
 
 /** The agency's staff: who they are, adding a person with a one-time link, and removing one. */
 export function StaffPage({
@@ -17,6 +18,7 @@ export function StaffPage({
   onAdd: (email: string) => Promise<AddResult>
   onRemove: (userId: string) => Promise<RemoveResult>
 }) {
+  const hydrated = useHydrated()
   const [email, setEmail] = useState('')
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<AddResult | null>(null)
@@ -66,7 +68,7 @@ export function StaffPage({
           />
           <button
             type="submit"
-            disabled={adding}
+            disabled={!hydrated || adding}
             className="rounded bg-neutral-900 px-4 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50"
           >
             Make a link

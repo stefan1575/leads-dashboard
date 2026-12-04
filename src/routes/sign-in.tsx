@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { signIn } from '../server/functions/session.ts'
+import { useHydrated } from '../ui/hydrated.ts'
 
 export const Route = createFileRoute('/sign-in')({
   validateSearch: (search: Record<string, unknown>): { token?: string } =>
@@ -11,6 +12,7 @@ export const Route = createFileRoute('/sign-in')({
 function SignIn() {
   const { token } = Route.useSearch()
   const router = useRouter()
+  const hydrated = useHydrated()
   const [state, setState] = useState<'ready' | 'signing-in' | 'refused'>(
     'ready',
   )
@@ -36,7 +38,7 @@ function SignIn() {
           </p>
           <button
             type="button"
-            disabled={state === 'signing-in'}
+            disabled={!hydrated || state === 'signing-in'}
             className="mt-6 rounded bg-neutral-900 px-4 py-2 text-white hover:bg-neutral-700 disabled:opacity-50"
             onClick={() => {
               setState('signing-in')
