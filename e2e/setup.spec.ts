@@ -128,4 +128,25 @@ test("staff edit a client's details and a number, and see both in its History", 
   await expect(otherTab.getByLabel('Trade')).toHaveValue(
     'Commercial electrical',
   )
+
+  // A reload after a number's save brings in another tab's details save, and keeps what is typed here.
+  await waitForTheApp(otherTab)
+  const draft = otherTab.getByLabel('Service area')
+  await draft.fill('Leander')
+  await page.getByLabel('Trade').fill('Industrial electrical')
+  await page.getByRole('button', { name: 'Save details' }).click()
+  await expect(
+    history.getByRole('cell', { name: 'Industrial electrical', exact: true }),
+  ).toBeVisible()
+  await otherTab.getByLabel(`Where ${number} is shown`).fill('Workshop sign')
+  await otherTab.getByRole('button', { name: `Save ${number}` }).click()
+  await expect(
+    otherTab
+      .getByRole('table', { name: 'History' })
+      .getByRole('cell', { name: 'Workshop sign', exact: true }),
+  ).toBeVisible()
+  await expect(otherTab.getByLabel('Trade')).toHaveValue(
+    'Industrial electrical',
+  )
+  await expect(draft).toHaveValue('Leander')
 })

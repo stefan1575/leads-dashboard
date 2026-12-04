@@ -44,11 +44,7 @@ function Setup() {
           is kept in its History, with who made it and when.
         </p>
       </div>
-      <Details
-        // A new key after anyone's save, so the form starts from what is saved now.
-        key={JSON.stringify(setup.details)}
-        setup={setup}
-      />
+      <Details setup={setup} />
       <Numbers setup={setup} />
       <History setup={setup} />
     </div>
@@ -85,7 +81,7 @@ function useSave(): {
   busy: boolean
   problem: string | null
   saved: boolean
-  run: (save: () => Promise<Change>) => void
+  run: (save: () => Promise<Change>, onSaved?: () => void) => void
 } {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -95,14 +91,17 @@ function useSave(): {
     busy,
     problem,
     saved,
-    run: (save) => {
+    run: (save, onSaved) => {
       setBusy(true)
       setSaved(false)
       void save()
         .then(async (change) => {
           setProblem(change.done ? null : change.problem)
           setSaved(change.done)
-          if (change.done) await router.invalidate()
+          if (change.done) {
+            await router.invalidate()
+            onSaved?.()
+          }
         })
         .finally(() => {
           setBusy(false)
@@ -111,23 +110,54 @@ function useSave(): {
   }
 }
 
+/** The business details as the form shows them. */
+interface DetailsForm {
+  name: string
+  active: boolean
+  trade: string
+  serviceArea: string
+  sites: string
+  ownerName: string
+}
+
 function Details({ setup }: { setup: SetupPage }) {
   const { details } = setup
-  const [name, setName] = useState(details.name)
-  const [active, setActive] = useState(details.active)
-  const [trade, setTrade] = useState(details.trade)
-  const [serviceArea, setServiceArea] = useState(details.serviceArea)
-  const [sites, setSites] = useState(details.sites.join('\n'))
-  const [ownerName, setOwnerName] = useState(details.ownerName)
+  const stored: DetailsForm = {
+    name: details.name,
+    active: details.active,
+    trade: details.trade,
+    serviceArea: details.serviceArea,
+    sites: details.sites.join('\n'),
+    ownerName: details.ownerName,
+  }
+  // Only what this editor typed. A field not typed in shows what is saved now,
+  // so a reload after anyone's save updates it without losing what is typed.
+  const [drafts, setDrafts] = useState<Partial<DetailsForm>>({})
+  const shown: DetailsForm = { ...stored, ...drafts }
+  const { name, active, trade, serviceArea, sites, ownerName } = shown
+  const draft =
+    <TKey extends keyof DetailsForm>(key: TKey) =>
+    (value: DetailsForm[TKey]) => {
+      setDrafts((current) => ({ ...current, [key]: value }))
+    }
+  const [setName, setActive, setTrade, setServiceArea, setSites, setOwnerName] =
+    [
+      draft('name'),
+      draft('active'),
+      draft('trade'),
+      draft('serviceArea'),
+      draft('sites'),
+      draft('ownerName'),
+    ] as const
   const save = useSave()
   // Only what this editor changed, so a save doesn't undo another one made since the page loaded.
   const edited = {
-    ...(name === details.name ? {} : { name }),
-    ...(active === details.active ? {} : { active }),
-    ...(trade === details.trade ? {} : { trade }),
-    ...(serviceArea === details.serviceArea ? {} : { serviceArea }),
-    ...(sites === details.sites.join('\n') ? {} : { sites }),
-    ...(ownerName === details.ownerName ? {} : { ownerName }),
+    ...(name === stored.name ? {} : { name }),
+    ...(active === stored.active ? {} : { active }),
+    ...(trade === stored.trade ? {} : { trade }),
+    ...(serviceArea === stored.serviceArea ? {} : { serviceArea }),
+    ...(sites === stored.sites ? {} : { sites }),
+    ...(ownerName === stored.ownerName ? {} : { ownerName }),
   }
   const field = (
     label: string,
@@ -153,13 +183,26 @@ function Details({ setup }: { setup: SetupPage }) {
         className="grid grid-cols-2 gap-4 rounded border border-neutral-200 bg-white p-4 shadow-sm"
         onSubmit={(event) => {
           event.preventDefault()
-          save.run(() =>
-            saveClientDetails({
-              data: {
-                id: setup.id,
-                details: edited,
-              },
-            }),
+          const submitted: Partial<DetailsForm> = edited
+          save.run(
+            () =>
+              saveClientDetails({
+                data: {
+                  id: setup.id,
+                  details: edited,
+                },
+              }),
+            () => {
+              // What was saved is now the stored value; anything typed since stays a draft.
+              setDrafts((current) =>
+                Object.fromEntries(
+                  Object.entries(current).filter(
+                    ([key, value]) =>
+                      submitted[key as keyof DetailsForm] !== value,
+                  ),
+                ),
+              )
+            },
           )
         }}
       >
