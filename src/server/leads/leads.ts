@@ -26,6 +26,8 @@ export interface LeadRow {
   source: string
   /** Their first call or text with the client, ISO 8601. */
   firstAt: string
+  /** Their first call or text to the client, ISO 8601; null when only the client has called or texted them. */
+  firstInAt: string | null
   /** Their latest call or text with the client, ISO 8601. */
   latestAt: string
   /** Their first call or text to the client is in the period. */
@@ -153,6 +155,7 @@ function leadRow(
     state: leadState(messages.map(touch)),
     source: (firstIn ?? first).source,
     firstAt: first.occurredAt.toISOString(),
+    firstInAt: firstIn?.occurredAt.toISOString() ?? null,
     latestAt: latest.occurredAt.toISOString(),
     isNew:
       firstIn !== undefined && isNew(firstIn.occurredAt.toISOString(), since),

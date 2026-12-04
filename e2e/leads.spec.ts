@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { sign } from '../fake/call-tracker/fake'
 import { signInWith, waitForTheApp } from './sign-in'
 import { fakePort, firstLink } from './where'
 import type { APIRequestContext, Page } from '@playwright/test'
@@ -216,6 +217,59 @@ test("staff open a client's Leads, switch tabs and open a Lead's conversation", 
       .getByRole('navigation', { name: 'Lead states' })
       .locator('[aria-current="page"]'),
   ).toContainText('All')
+
+  // A client-initiated call precedes this person's first inbound call.
+  const number = '+12065550100'
+  const outboundAt = new Date(Date.now() - 40 * 86_400_000)
+  const inboundAt = new Date(Date.now() - 2 * 86_400_000)
+  for (const [direction, source, at] of [
+    ['outbound', 'Outbound Line', outboundAt],
+    ['inbound', 'Website', inboundAt],
+  ] as const) {
+    const body = JSON.stringify({
+      type: 'call.finished',
+      call: {
+        id: `review-first-reach-${direction}`,
+        companyId,
+        trackingNumberId: 'review-number',
+        trackingNumber: '+12065550199',
+        source,
+        contactNumber: number,
+        contactName: 'Review Contact',
+        direction,
+        status: 'answered',
+        startedAt: at.toISOString(),
+        finishedAt: new Date(at.getTime() + 1000).toISOString(),
+        durationSeconds: 1,
+        hasRecording: false,
+      },
+    })
+    const delivery = await request.post('/api/webhooks/call-tracker', {
+      data: body,
+      headers: {
+        'content-type': 'application/json',
+        'x-call-tracker-signature': sign('fake-webhook-secret', body),
+      },
+    })
+    expect(delivery.status()).toBe(200)
+  }
+  await page.reload()
+  await page.getByRole('link', { name: number, exact: true }).click()
+  const inboundDate = await page.evaluate(
+    (at) =>
+      new Date(at).toLocaleDateString(undefined, {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    inboundAt.toISOString(),
+  )
+  await expect(page.getByText('first reached', { exact: false })).toContainText(
+    `first reached ${client} through Website on ${inboundDate}`,
+  )
+  await page.screenshot({
+    path: test.info().outputPath('first-reached.png'),
+  })
 })
 
 /** The number of someone a company called back and reached in the last 30 days, as the call tracker has it. */

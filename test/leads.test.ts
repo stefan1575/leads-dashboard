@@ -287,6 +287,7 @@ describe("a client's Leads", () => {
       state: 'needs-follow-up',
       source: 'Website',
       firstAt: '2026-02-10T09:00:00.000Z',
+      firstInAt: '2026-03-05T10:00:00.000Z',
       isNew: true,
     })
   })

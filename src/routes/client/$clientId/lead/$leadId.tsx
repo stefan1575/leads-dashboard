@@ -53,13 +53,10 @@ function LeadPage() {
           {lead.isNew ? <NewBadge /> : null}
         </h1>
         <p className="text-sm text-neutral-600">
-          <span className="tabular-nums">{lead.number}</span> · first reached{' '}
-          {summary.name} through {lead.source} on{' '}
-          {new Date(lead.firstAt).toLocaleDateString(undefined, {
-            month: 'long',
-            day: 'numeric',
-            year: 'numeric',
-          })}
+          <span className="tabular-nums">{lead.number}</span> ·{' '}
+          {lead.firstInAt === null
+            ? `${summary.name} first reached them through ${lead.source} on ${longDate(lead.firstAt)}`
+            : `first reached ${summary.name} through ${lead.source} on ${longDate(lead.firstInAt)}`}
           . Every call and text between them, oldest first.
         </p>
       </div>
@@ -67,3 +64,10 @@ function LeadPage() {
     </div>
   )
 }
+
+const longDate = (at: string): string =>
+  new Date(at).toLocaleDateString(undefined, {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
