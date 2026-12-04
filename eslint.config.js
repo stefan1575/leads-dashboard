@@ -239,6 +239,24 @@ export default defineConfig(
     rules: { 'no-restricted-syntax': banned(clockReads) },
   },
   {
+    files: ['src/**'],
+    ignores: ['src/fakes/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '(^|/)fakes(/|$)',
+              message:
+                'The app never imports a fake: it talks to it over HTTP, at the URL its connection names.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['src/fakes/**'],
     rules: { 'no-restricted-syntax': banned(fakeTimers, clockReads) },
   },

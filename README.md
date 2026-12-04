@@ -12,3 +12,4 @@ Needs Node 24.2 or later, pnpm and Docker.
 - `node scripts/test-file.ts <file> <junit.xml>` runs one test file of either kind.
 - `node scripts/serve.ts` runs the app against a fresh local stack. `node scripts/shoot.ts` and `node scripts/proof.ts` screenshot it and publish the screenshots to the `proof` branch.
 - `node scripts/db-types.ts` rewrites `src/database.types.ts` after a change in `supabase/migrations`.
+- `npm run fake` starts the fake call tracker with one made-up account (API key `demo-key`, webhook secret `demo-secret`; `--webhook <url>` sends its webhooks there). `npm run fake -- call --number <tracking number> --customer <number> [--missed] [--outbound]` and `npm run fake -- text ... --body <text>` add a call or a text to it.

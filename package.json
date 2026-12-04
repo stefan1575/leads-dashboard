@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "node scripts/serve.ts",
+    "fake": "node src/fakes/call-tracker/main.ts",
     "check": "node scripts/check.ts",
     "db:types": "node scripts/db-types.ts",
     "format": "prettier --write .",
