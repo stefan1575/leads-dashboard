@@ -6,7 +6,12 @@ import {
   saveClientDetail,
   saveClientNumber,
 } from '#/server/functions/setup'
-import { fieldLabel, sameValue, valueText } from '#/domain/setup'
+import {
+  changedNumberParts,
+  fieldLabel,
+  sameValue,
+  valueText,
+} from '#/domain/setup'
 import type { NumberSettings, SetupValue } from '#/domain/setup'
 import type {
   SetupNumber,
@@ -567,17 +572,24 @@ function NumberLine({
                       setEditing(null)
                     },
                     stale: (now) => {
-                      // Keep what was edited; a part left as it was
-                      // follows what is saved now, so the retry doesn't
-                      // put back what someone else changed.
+                      // Keep what was edited; a part left as it was, read
+                      // the way the save reads it, follows what is saved
+                      // now, so the retry doesn't put back what someone
+                      // else changed.
+                      const changed = changedNumberParts(from, {
+                        shownWhere,
+                        ringsTo,
+                      })
                       setEditing({
                         from: now,
                         shownWhere:
-                          shownWhere === from.shownWhere.join('\n')
+                          changed !== null && !('shownWhere' in changed)
                             ? now.shownWhere.join('\n')
                             : shownWhere,
                         ringsTo:
-                          ringsTo === from.ringsTo ? now.ringsTo : ringsTo,
+                          changed !== null && !('ringsTo' in changed)
+                            ? now.ringsTo
+                            : ringsTo,
                       })
                     },
                   },

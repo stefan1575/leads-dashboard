@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   changedFields,
+  changedNumberParts,
   detailFields,
   lines,
   ringsTo,
@@ -90,4 +91,32 @@ test('a value reads as the History shows it', () => {
   expect(valueText(false)).toBe('No')
   expect(valueText(['a.test', 'b.test'])).toBe('a.test, b.test')
   expect(valueText(null)).toBe('')
+})
+
+describe('the parts of a number an editor changed', () => {
+  const from = { shownWhere: ['Yard sign'], ringsTo: '+15125550199' }
+
+  test('leave out a part only reformatted', () => {
+    expect(
+      changedNumberParts(from, {
+        shownWhere: '  yard sign\n',
+        ringsTo: '(512) 555-0199',
+      }),
+    ).toEqual({ shownWhere: ['yard sign'] })
+    expect(
+      changedNumberParts(from, {
+        shownWhere: 'Yard   sign',
+        ringsTo: '(512) 555-0199',
+      }),
+    ).toEqual({})
+  })
+
+  test('hold a part read differently, and nothing when Rings to is not a number', () => {
+    expect(
+      changedNumberParts(from, { shownWhere: 'Yard sign', ringsTo: '' }),
+    ).toEqual({ ringsTo: '' })
+    expect(
+      changedNumberParts(from, { shownWhere: 'Yard sign', ringsTo: 'soon' }),
+    ).toBeNull()
+  })
 })

@@ -84,6 +84,30 @@ export function ringsTo(typed: string): string | null {
   return number.startsWith('+') ? number : null
 }
 
+/** What is typed about a number: the places it is shown, one per line, and the number it rings. */
+export interface TypedNumber {
+  shownWhere: string
+  ringsTo: string
+}
+
+/**
+ * The parts of a number an editor changed from what they started with,
+ * read the way they are saved, so a part only reformatted is left alone.
+ * Null when what they typed for Rings to isn't a phone number.
+ */
+export function changedNumberParts(
+  from: NumberSettings,
+  typed: TypedNumber,
+): Partial<NumberSettings> | null {
+  const rings = ringsTo(typed.ringsTo)
+  if (rings === null) return null
+  const parts: Partial<NumberSettings> = {}
+  const shownWhere = lines(typed.shownWhere)
+  if (!sameValue(shownWhere, from.shownWhere)) parts.shownWhere = shownWhere
+  if (!sameValue(rings, from.ringsTo)) parts.ringsTo = rings
+  return parts
+}
+
 /** Whether a number is shown in more than one place, so a call to it can't say where the person saw it. */
 export const shownInMoreThanOnePlace = (settings: NumberSettings): boolean =>
   settings.shownWhere.length > 1

@@ -173,6 +173,8 @@ test("staff edit a client's details and a number, and see both in its History", 
   const saveNumber = `Save ${number}`
   await other.getByRole('button', { name: editNumber }).click()
   await other.getByLabel(where).fill('Yard sign')
+  // Rings to only reformatted: the save reads it as left alone.
+  await other.getByLabel(rings).fill('(512) 555-0199')
   await page.reload()
   await waitForTheApp(page)
   await page.getByRole('button', { name: editNumber }).click()

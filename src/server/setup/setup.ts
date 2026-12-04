@@ -6,11 +6,10 @@
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
 
 import {
+  changedNumberParts,
   fieldLabel,
   lines,
   oneLine,
-  ringsTo,
-  sameValue,
   shownInMoreThanOnePlace,
   valueText,
 } from '#/domain/setup'
@@ -25,6 +24,7 @@ import type {
   SetupField,
   SetupHistoryField,
   SetupValue,
+  TypedNumber,
 } from '#/domain/setup'
 import type { Change } from '#/server/clients/clients'
 import type { Database } from '#/server/db/database'
@@ -278,12 +278,6 @@ function answer<TNow>(
   }
 }
 
-/** What is typed about a number: the places it is shown, one per line, and the number it rings. */
-export interface TypedNumber {
-  shownWhere: string
-  ringsTo: string
-}
-
 /**
  * Saves where one of a client's numbers is shown and which number it rings.
  * Only the parts the editor changed from what they started with are
@@ -313,18 +307,9 @@ export async function saveNumber(
       done: false,
       problem: "That number isn't one the call tracker lists for this client",
     }
-  const rings = ringsTo(typed.ringsTo)
-  if (rings === null)
+  const settings = changedNumberParts(from, typed)
+  if (settings === null)
     return { done: false, problem: 'Rings to: that is not a phone number' }
-  const wanted: NumberSettings = {
-    shownWhere: lines(typed.shownWhere),
-    ringsTo: rings,
-  }
-  const settings: Partial<NumberSettings> = {}
-  if (!sameValue(wanted.shownWhere, from.shownWhere))
-    settings.shownWhere = wanted.shownWhere
-  if (!sameValue(wanted.ringsTo, from.ringsTo))
-    settings.ringsTo = wanted.ringsTo
   const written = await writeSetup(db, {
     by,
     write: {
