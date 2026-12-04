@@ -91,8 +91,9 @@ const sinceAfter = (newest: Date | null): string | null =>
 
 /**
  * The timed read: the call tracker's companies, numbers, calls and texts, and
- * the recordings the app lacks. Gives back the answers to the lists and calls
- * it asked for, in the order they came, as kept; throws
+ * the recordings the app lacks. Gives back the answers to the lists it asked
+ * for, in the order they came, as kept: not those about one call or
+ * recording, which say how that one stands rather than the API; throws
  * `CallTrackerUnreachable` when a request got no answer at all.
  */
 export async function pollOnce(
@@ -111,7 +112,7 @@ export async function pollOnce(
     callsPageSchema,
     seen,
   )
-  await readWebhookCalls(db, callTracker, seen)
+  await readWebhookCalls(db, callTracker)
 
   const [texts] = await db
     .select({ since: max(schema.messages.occurredAt) })
@@ -150,7 +151,6 @@ async function newestListedCall(db: Database): Promise<Date | null> {
 async function readWebhookCalls(
   db: Database,
   callTracker: CallTracker,
-  seen: Array<Delivery>,
 ): Promise<void> {
   const behind = await db
     .select({ id: schema.messages.id })
@@ -166,7 +166,7 @@ async function readWebhookCalls(
       db,
       await callTracker.call(id),
       callSchema,
-      seen,
+      [],
     )
     if (data !== null) await deriveMessages(db, kept)
   }

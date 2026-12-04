@@ -183,6 +183,16 @@ describe('Health', () => {
     },
   )
 
+  test('a webhook call the API has no record of is about that call, not the timed read', async () => {
+    const { fake, callThenCheck, statuses } = await start()
+    let call = await fake.finishCall()
+    while (call.hasRecording) call = await fake.finishCall()
+    // The API knows it by another id now, and answers 404 when asked for it by this one.
+    call.id = `renamed-${call.id}`
+    await callThenCheck()
+    expect(await statuses()).toEqual(allOk)
+  })
+
   test('a part failing for several checks keeps the time it started failing', async () => {
     const { db, fake, callThenCheck } = await start()
     fake.switches.rateLimit = true

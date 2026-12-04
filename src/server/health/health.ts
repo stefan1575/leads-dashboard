@@ -128,21 +128,21 @@ async function apiFindings(
     if (!(error instanceof CallTrackerUnreachable)) throw error
     outcome = { kind: 'unreachable', message: error.message }
   }
+  const worked = {
+    reach: 'The call tracker answered',
+    apiKey: 'The call tracker took the API key',
+    rateLimit: 'Under the rate limit',
+    timedRead: `Read ${read === 1 ? '1 answer' : `${String(read)} answers`}, each in the shape the app reads`,
+  }
   const failed = failedApiPart(outcome)
-  if (failed !== null) return chainFindings(apiChain, failed, {})
+  if (failed !== null) return chainFindings(apiChain, failed, worked)
   const recordings = await recordingFinding(db, callTracker)
   return chainFindings(
     apiChain,
     recordings.status === 'failing'
       ? { part: 'recordings', message: recordings.message }
       : null,
-    {
-      reach: 'The call tracker answered',
-      apiKey: 'The call tracker took the API key',
-      rateLimit: 'Under the rate limit',
-      timedRead: `Read ${read === 1 ? '1 answer' : `${String(read)} answers`}, each in the shape the app reads`,
-      recordings: recordings.message,
-    },
+    { ...worked, recordings: recordings.message },
   )
 }
 
