@@ -275,7 +275,20 @@ const setupWrites = {
         if (typeof node.value === 'string') checkText(node, node.value)
       },
       TemplateLiteral(node) {
-        checkText(node, node.quasis.map((q) => q.value.cooked ?? '').join(' '))
+        // A table interpolated into the SQL, such as Drizzle's
+        // `${schema.clients}`, is written as its name in the database.
+        const scope = context.sourceCode.getScope(node)
+        const text = node.quasis
+          .map((quasi, i) => {
+            const expression = node.expressions[i]
+            if (expression === undefined) return quasi.value.cooked ?? ''
+            const table = tableNames(expression, scope, 0)
+              .map((name) => setupTableNames[setupTables.indexOf(name)])
+              .find((name) => name !== undefined)
+            return `${quasi.value.cooked ?? ''} ${table ?? ''} `
+          })
+          .join('')
+        checkText(node, text)
       },
     }
   },

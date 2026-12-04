@@ -279,6 +279,14 @@ describe('lint fails a write to a client setup table outside writeSetup', () => 
       'db.execute(sql`UPDATE clients SET name = ${name}`)',
     ],
     [
+      'src/server/example.ts',
+      'db.execute(sql`UPDATE ${schema.clients} SET name = ${name}`)',
+    ],
+    [
+      'src/server/example.ts',
+      'db.execute(sql`delete from ${schema.setupHistory}`)',
+    ],
+    [
       'test/example.test.ts',
       'db.$client.query(\'insert into "public"."number_setup" values (1)\')',
     ],
