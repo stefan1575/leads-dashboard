@@ -87,9 +87,11 @@ test('staff sign in to the Dashboard and open a client from it', async ({
   const renderedTime = await clientRow(page, busy).locator('time').innerText()
   const serverDashboard = await page.request.get('/')
   expect(serverDashboard.ok()).toBe(true)
-  expect(
-    (await serverDashboard.text()).match(/<time[^>]*>([^<]*)<\/time>/)?.[1],
-  ).toBe(renderedTime)
+  // Its own row's time: other tests' clients may sort above it.
+  const serverRow = (await serverDashboard.text())
+    .split(`>${busy}</a>`)[1]
+    ?.split('</tr>')[0]
+  expect(serverRow?.match(/<time[^>]*>([^<]*)<\/time>/)?.[1]).toBe(renderedTime)
 
   // The Unassigned line: a count, and a link there.
   const line = page.getByLabel('Unassigned', { exact: true })
