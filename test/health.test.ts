@@ -216,3 +216,72 @@ describe('Health', () => {
     expect(shown).not.toContain(secret)
   })
 })
+
+test('keeps every status change available', async () => {
+  const { db } = await start()
+  await db.insert(schema.healthChanges).values(
+    Array.from({ length: 101 }, (_, i) => ({
+      part: 'apiKey' as const,
+      at: new Date(i * 1000),
+      from: i % 2 === 0 ? ('ok' as const) : ('failing' as const),
+      to: i % 2 === 0 ? ('failing' as const) : ('ok' as const),
+      message: '',
+    })),
+  )
+  const { changes } = await readHealth(db)
+  expect(changes).toHaveLength(101)
+  expect(changes.at(-1)?.at).toEqual(new Date(0))
+})
+
+test('locates a dropped recording connection', async () => {
+  const { db, fake, statuses } = await start()
+  while (!(await fake.finishCall()).hasRecording) {
+    // Make sure the timed read has a recording to fetch.
+  }
+  const baseUrl = await listen(
+    createServer((req, res) => {
+      if (req.url?.startsWith('/v1/recordings/')) {
+        req.socket.destroy()
+        return
+      }
+      fake.handle(req, res)
+    }),
+  )
+  await checkHealth(db, createCallTracker({ baseUrl, apiKey }), {
+    secrets: [apiKey, secret],
+    webhookGraceSeconds: 60,
+    now: () => new Date(),
+  })
+  expect(await statuses()).toEqual(expected('recordings'))
+})
+
+test('reports a refused download even when another recording succeeds', async () => {
+  const { db, fake, statuses } = await start()
+  while (!(await fake.finishCall()).hasRecording) {
+    // Make sure there is a recording to fetch.
+  }
+  let blockedUrl: string | undefined
+  let otherDownloads = 0
+  const baseUrl = await listen(
+    createServer((req, res) => {
+      if (req.url?.startsWith('/v1/recordings/')) {
+        blockedUrl ??= req.url
+        if (req.url === blockedUrl) {
+          res.writeHead(503)
+          res.end('Recording storage is unavailable')
+          return
+        }
+        otherDownloads++
+      }
+      fake.handle(req, res)
+    }),
+  )
+  await checkHealth(db, createCallTracker({ baseUrl, apiKey }), {
+    secrets: [apiKey, secret],
+    webhookGraceSeconds: 60,
+    now: () => new Date(),
+  })
+  expect(blockedUrl).toBeDefined()
+  expect(otherDownloads).toBeGreaterThan(0)
+  expect((await statuses()).recordings).toBe('failing')
+})

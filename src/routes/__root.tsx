@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-router'
 import { TanStackRouterDevtoolsPanel } from '@tanstack/react-router-devtools'
 import { TanStackDevtools } from '@tanstack/react-devtools'
+import { useEffect, useState } from 'react'
 
 import { listSwitcherClients } from '#/server/functions/clients'
 import { isHealthFailing } from '#/server/functions/health'
@@ -54,9 +55,44 @@ export const Route = createRootRoute({
   shellComponent: RootDocument,
 })
 
+/** How often an open page asks again whether Health's red mark shows. */
+const healthMarkEveryMs = 10_000
+
+/**
+ * Whether Health's red mark shows: as the page loaded it, then asked again
+ * on a timer while someone is signed in, so a page left open shows a failure
+ * or a recovery without being reloaded.
+ */
+function useHealthFailing(loaded: boolean, signedIn: boolean): boolean {
+  const [failing, setFailing] = useState(loaded)
+  useEffect(() => {
+    setFailing(loaded)
+  }, [loaded])
+  useEffect(() => {
+    if (!signedIn) return
+    let stale = false
+    const timer = setInterval(() => {
+      void isHealthFailing().then(
+        (now) => {
+          if (!stale) setFailing(now)
+        },
+        () => {
+          // Asked again on the next tick; the mark stays as last known.
+        },
+      )
+    }, healthMarkEveryMs)
+    return () => {
+      stale = true
+      clearInterval(timer)
+    }
+  }, [signedIn])
+  return failing
+}
+
 function Root() {
   const { staff } = Route.useRouteContext()
-  const { clients, healthFailing } = Route.useLoaderData()
+  const { clients, healthFailing: loaded } = Route.useLoaderData()
+  const healthFailing = useHealthFailing(loaded, staff !== null)
   const { clientId } = useParams({ strict: false })
   return (
     <Layout

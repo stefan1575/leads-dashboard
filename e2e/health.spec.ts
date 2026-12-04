@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { signInWith, waitForTheApp } from './sign-in'
+import { signInWith, waitForTheApp, watchTheApp } from './sign-in'
 import { fakePort, firstLink } from './where'
 import type { Page } from '@playwright/test'
 
@@ -122,4 +122,41 @@ test('a part broken with a switch shows red on Health and in every menu, and its
   await page.goto(clientHref)
   await waitForTheApp(page)
   await expect(mark(page)).toHaveCount(0)
+})
+
+test('the red mark updates on an open agency page', async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(120_000)
+  await signInWith(page, firstLink('health-mark@example.test'))
+  await page.goto('/clients')
+  await waitForTheApp(page)
+  await expect(mark(page)).toHaveCount(0)
+  const health = await context.newPage()
+  await watchTheApp(health)
+  await health.goto('/health')
+  await waitForTheApp(health)
+  try {
+    expect(
+      (await request.put(switches, { data: { refuseApiKey: true } })).ok(),
+    ).toBe(true)
+    await checkNow(health)
+    await expect(mark(health)).toBeVisible()
+    await expect(mark(page)).toBeVisible({ timeout: 15_000 })
+    await page.screenshot({
+      path: test.info().outputPath('open-page-mark.png'),
+    })
+  } finally {
+    await request.put(switches, { data: { refuseApiKey: false } })
+  }
+  // Healed in another tab, the open page's mark goes on its own too.
+  // Another test may have just sent a badly signed webhook, which the
+  // fake's next one makes good.
+  await expect(async () => {
+    await checkNow(health)
+    await expect(mark(health)).toHaveCount(0, { timeout: 1000 })
+  }).toPass({ timeout: 60_000 })
+  await expect(mark(page)).toHaveCount(0, { timeout: 15_000 })
 })

@@ -28,6 +28,7 @@ import type {
 import type { CallTracker } from '#/server/call-tracker'
 import type { Database } from '#/server/db/database'
 import type { Delivery } from '#/server/intake/deliveries'
+import type { RecordingAttempt } from '#/server/intake/poll'
 
 export interface HealthOptions {
   /** What must never be shown in full: the API key and the webhook's secret. */
@@ -71,16 +72,41 @@ async function newestRecordingAnswer(db: Database): Promise<Delivery | null> {
   return newest ?? null
 }
 
+type RecordingFinding = { status: 'ok' | 'failing'; message: string }
+
+/** How one recording asked for went, as a finding. */
+function attemptFinding(attempt: RecordingAttempt): RecordingFinding {
+  if (attempt.kind === 'unreachable')
+    return { status: 'failing', message: attempt.message }
+  return attempt.delivery.accepted
+    ? {
+        status: 'ok',
+        message: `The newest recording asked for came: call ${attempt.callId}`,
+      }
+    : {
+        status: 'failing',
+        message: `The recording of call ${attempt.callId} didn't come. ${answerMessage(attempt.delivery)}`,
+      }
+}
+
 /**
- * Recording downloads: the newest recording asked for came. When it didn't,
- * it is asked for once more, so a part that has healed shows as healed
+ * Recording downloads: every recording asked for in this read came. When
+ * none was asked for, the newest one asked for before is looked at, and asked
+ * for once more if it didn't come, so a part that has healed shows as healed
  * without waiting for a new call.
  */
 async function recordingFinding(
   db: Database,
   callTracker: CallTracker,
-): Promise<{ status: 'ok' | 'failing'; message: string }> {
-  let newest = await newestRecordingAnswer(db)
+  attempts: ReadonlyArray<RecordingAttempt>,
+): Promise<RecordingFinding> {
+  const findings = attempts.map(attemptFinding)
+  const failing = findings.find((finding) => finding.status === 'failing')
+  if (failing !== undefined) return failing
+  const newestNow = findings.at(-1)
+  if (newestNow !== undefined) return newestNow
+
+  const newest = await newestRecordingAnswer(db)
   if (newest === null)
     return {
       status: 'ok',
@@ -89,24 +115,19 @@ async function recordingFinding(
   const callId = decodeURIComponent(
     newest.request.slice(recordingPrefix.length),
   )
-  if (!newest.accepted) {
-    try {
-      await askAgainForRecording(db, callTracker, callId)
-    } catch (error) {
-      if (!(error instanceof CallTrackerUnreachable)) throw error
-      return { status: 'failing', message: error.message }
-    }
-    newest = (await newestRecordingAnswer(db)) ?? newest
+  if (newest.accepted)
+    return attemptFinding({ callId, kind: 'answered', delivery: newest })
+  try {
+    await askAgainForRecording(db, callTracker, callId)
+  } catch (error) {
+    if (!(error instanceof CallTrackerUnreachable)) throw error
+    return { status: 'failing', message: error.message }
   }
-  return newest.accepted
-    ? {
-        status: 'ok',
-        message: `The newest recording asked for came: call ${callId}`,
-      }
-    : {
-        status: 'failing',
-        message: `The recording of call ${callId} didn't come. ${answerMessage(newest)}`,
-      }
+  return attemptFinding({
+    callId,
+    kind: 'answered',
+    delivery: (await newestRecordingAnswer(db)) ?? newest,
+  })
 }
 
 /** The API's parts, from the timed read run now. */
@@ -116,9 +137,11 @@ async function apiFindings(
 ): Promise<Array<Finding>> {
   let outcome: ApiOutcome
   let read = 0
+  let attempts: Array<RecordingAttempt> = []
   try {
-    const answers = await pollOnce(db, callTracker)
+    const { answers, recordings } = await pollOnce(db, callTracker)
     read = answers.length
+    attempts = recordings
     const refused = answers.find((answer) => !answer.accepted)
     outcome =
       refused === undefined
@@ -136,7 +159,7 @@ async function apiFindings(
   }
   const failed = failedApiPart(outcome)
   if (failed !== null) return chainFindings(apiChain, failed, worked)
-  const recordings = await recordingFinding(db, callTracker)
+  const recordings = await recordingFinding(db, callTracker, attempts)
   return chainFindings(
     apiChain,
     recordings.status === 'failing'
@@ -239,13 +262,10 @@ export async function checkHealth(
   })
 }
 
-/** How many changes Recent changes lists. */
-export const recentChanges = 100
-
 export interface Health {
   /** Every part, in the order of `healthParts`; null for one never checked. */
   parts: Array<{ part: PartState['part']; state: PartState | null }>
-  /** The newest changes first. */
+  /** Every change of status, the newest first. */
   changes: Array<StatusChange>
 }
 
@@ -257,7 +277,6 @@ export async function readHealth(db: Database): Promise<Health> {
     .select()
     .from(schema.healthChanges)
     .orderBy(desc(schema.healthChanges.at), desc(schema.healthChanges.id))
-    .limit(recentChanges)
   return {
     parts: healthParts.map((part) => ({
       part,

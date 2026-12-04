@@ -4,6 +4,7 @@
 import { and, desc, eq, isNull, max } from 'drizzle-orm'
 
 import {
+  CallTrackerUnreachable,
   callSchema,
   callsPageSchema,
   companiesSchema,
@@ -89,17 +90,32 @@ async function readPages(
 const sinceAfter = (newest: Date | null): string | null =>
   newest === null ? null : new Date(newest.getTime() - 1).toISOString()
 
+/** How asking for one recording went in a timed read. */
+export type RecordingAttempt =
+  | { callId: string; kind: 'answered'; delivery: Delivery }
+  | { callId: string; kind: 'unreachable'; message: string }
+
+export interface PollResult {
+  /**
+   * The answers to the lists it asked for, in the order they came, as kept:
+   * not those about one call or recording, which say how that one stands
+   * rather than the API.
+   */
+  answers: Array<Delivery>
+  /** Each recording asked for in this read, in the order asked. */
+  recordings: Array<RecordingAttempt>
+}
+
 /**
  * The timed read: the call tracker's companies, numbers, calls and texts, and
- * the recordings the app lacks. Gives back the answers to the lists it asked
- * for, in the order they came, as kept: not those about one call or
- * recording, which say how that one stands rather than the API; throws
- * `CallTrackerUnreachable` when a request got no answer at all.
+ * the recordings the app lacks. Throws `CallTrackerUnreachable` when a list
+ * got no answer at all; a recording that got none is told in `recordings`, so
+ * the lists already read still count.
  */
 export async function pollOnce(
   db: Database,
   callTracker: CallTracker,
-): Promise<Array<Delivery>> {
+): Promise<PollResult> {
   const seen: Array<Delivery> = []
   await keepAnswer(db, await callTracker.companies(), companiesSchema, seen)
   await keepAnswer(db, await callTracker.numbers(), numbersSchema, seen)
@@ -126,8 +142,8 @@ export async function pollOnce(
     seen,
   )
 
-  await copyRecordings(db, callTracker)
-  return seen
+  const recordings = await copyRecordings(db, callTracker)
+  return { answers: seen, recordings }
 }
 
 /** When the newest call the API has listed finished. */
@@ -180,11 +196,13 @@ async function readWebhookCalls(
  * recording is kept as refused, and the recording is asked for again next
  * time, until the call tracker has said it is gone or kept answering with
  * something that isn't one (see `recordingGone`): then it is asked for no more.
+ * Gives back how each one asked for went; once one gets no answer at all, the
+ * rest wait for the next read.
  */
 export async function copyRecordings(
   db: Database,
   callTracker: CallTracker,
-): Promise<void> {
+): Promise<Array<RecordingAttempt>> {
   const missing = await db
     .select({ id: schema.messages.id })
     .from(schema.messages)
@@ -202,16 +220,33 @@ export async function copyRecordings(
     db,
     missing.map(({ id }) => id),
   )
+  const attempts: Array<RecordingAttempt> = []
   for (const { id } of missing) {
-    const received = await receivedRecording(db, id)
-    if (received === null && recordingGone(refused.get(id) ?? [])) continue
-    const deliveryId = received ?? (await askForRecording(db, callTracker, id))
-    if (deliveryId === null) continue
+    let deliveryId = await receivedRecording(db, id)
+    if (deliveryId === null) {
+      if (recordingGone(refused.get(id) ?? [])) continue
+      let delivery: Delivery
+      try {
+        delivery = await askForRecording(db, callTracker, id)
+      } catch (error) {
+        if (!(error instanceof CallTrackerUnreachable)) throw error
+        attempts.push({
+          callId: id,
+          kind: 'unreachable',
+          message: error.message,
+        })
+        break
+      }
+      attempts.push({ callId: id, kind: 'answered', delivery })
+      if (!delivery.accepted) continue
+      deliveryId = delivery.id
+    }
     await db
       .insert(schema.recordings)
       .values({ callId: id, deliveryId })
       .onConflictDoNothing()
   }
+  return attempts
 }
 
 /** The newest accepted delivery of a call's recording, if one has come in. */
@@ -243,20 +278,20 @@ export async function askAgainForRecording(
   callTracker: CallTracker,
   callId: string,
 ): Promise<void> {
-  const deliveryId = await askForRecording(db, callTracker, callId)
-  if (deliveryId === null) return
+  const delivery = await askForRecording(db, callTracker, callId)
+  if (!delivery.accepted) return
   await db
     .insert(schema.recordings)
-    .values({ callId, deliveryId })
+    .values({ callId, deliveryId: delivery.id })
     .onConflictDoNothing()
 }
 
-/** Asks the call tracker for a recording, keeping its answer; the delivery's id when it is one. */
+/** Asks the call tracker for a recording, keeping its answer, accepted when it is one. */
 async function askForRecording(
   db: Database,
   callTracker: CallTracker,
   callId: string,
-): Promise<number | null> {
+): Promise<Delivery> {
   const answer = await callTracker.recording(callId)
   const refusal =
     answer.status !== 200
@@ -274,5 +309,5 @@ async function askForRecording(
     accepted: refusal === null,
     refusal,
   })
-  return kept.accepted ? kept.id : null
+  return kept
 }
