@@ -46,6 +46,47 @@ const http = {
   message: 'Only src/server/call-tracker/ talks to the call tracker over HTTP.',
 }
 const callTrackerModule = 'src/server/call-tracker/**'
+/**
+ * The app contacts nobody: a client's recipients are a record, and nothing
+ * sends them, or anyone, an email or a text. Every way out but the call
+ * tracker's HTTP is refused, and so is every library that sends mail or texts.
+ */
+const sending = {
+  group: [
+    'node:net',
+    'net',
+    'node:tls',
+    'tls',
+    'node:dgram',
+    'dgram',
+    'node:http2',
+    'http2',
+    'node:child_process',
+    'child_process',
+    'nodemailer',
+    'nodemailer/**',
+    'emailjs',
+    'smtp-*',
+    '*-smtp',
+    'resend',
+    'postmark',
+    'mailgun.js',
+    'mailgun-js',
+    '@sendgrid/**',
+    '@aws-sdk/client-ses',
+    '@aws-sdk/client-sesv2',
+    '@aws-sdk/client-sns',
+    'twilio',
+    'twilio/**',
+    'plivo',
+    'telnyx',
+    'vonage',
+    '@vonage/**',
+    'messagebird',
+  ],
+  message:
+    'The app contacts nobody: no code sends an email or a text, or opens any way out but the call tracker module.',
+}
 
 /**
  * A pattern above as a regular expression on an import's name: `**` is any
@@ -176,8 +217,24 @@ const importPaths = {
 }
 
 /** The tables of a client's setup, by their names in the schema and in the database. */
-const setupTables = ['clients', 'numberSetup', 'setupHistory']
-const setupTableNames = ['clients', 'number_setup', 'setup_history']
+const setupTables = [
+  'clients',
+  'numberSetup',
+  'recipients',
+  'globalRecipientsOff',
+  'domains',
+  'jobsSystems',
+  'setupHistory',
+]
+const setupTableNames = [
+  'clients',
+  'number_setup',
+  'recipients',
+  'global_recipients_off',
+  'domains',
+  'jobs_systems',
+  'setup_history',
+]
 const setupWriter = 'src/server/setup/write.ts'
 const setupMessage = `Only writeSetup, in ${setupWriter}, writes a client's setup, so every change is in its history.`
 const setupSql = new RegExp(
@@ -427,21 +484,21 @@ export default [
   {
     files: ['src/**'],
     ignores: [callTrackerModule],
-    rules: { ...restrictImports([fake, http, loader]), ...noFetch },
+    rules: { ...restrictImports([fake, http, sending, loader]), ...noFetch },
   },
   {
     files: ['src/domain/**'],
-    rules: restrictImports([fake, http, loader, serverOrUi, domainIo]),
+    rules: restrictImports([fake, http, sending, loader, serverOrUi, domainIo]),
   },
   {
     files: ['src/routes/**', 'src/ui/**'],
-    rules: restrictImports([fake, http, loader, database]),
+    rules: restrictImports([fake, http, sending, loader, database]),
   },
   {
     // The call tracker module only reads: every request it makes is a GET.
     files: [callTrackerModule],
     rules: {
-      ...restrictImports([fake, loader]),
+      ...restrictImports([fake, sending, loader]),
       'no-restricted-globals': ['error', ...loaderGlobals],
       'no-restricted-properties': ['error', ...loaderProperties],
       'no-restricted-syntax': [

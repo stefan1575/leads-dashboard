@@ -43,6 +43,13 @@
       "when": 1796345458970,
       "tag": "0005_setup",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796352578426,
+      "tag": "0006_recipients_domains_jobs",
+      "breakpoints": true
     }
   ]
 }

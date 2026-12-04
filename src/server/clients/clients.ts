@@ -85,7 +85,7 @@ export async function addClient(
     writeSetup(db, { by: addedBy, write: { kind: 'add', name: checked.name } }),
   )
   if ('problem' in saved) return { done: false, problem: saved.problem }
-  return saved.written === null
+  return saved.written === null || saved.written.clientId === null
     ? { done: false, problem: noSuchClient }
     : { done: true, id: saved.written.clientId }
 }

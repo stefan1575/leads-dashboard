@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CallTrackerRouteImport } from './routes/call-tracker'
 import { Route as ClientsRouteImport } from './routes/clients'
 import { Route as DeliveriesRouteImport } from './routes/deliveries'
+import { Route as GlobalRouteImport } from './routes/global'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as UnassignedRouteImport } from './routes/unassigned'
@@ -43,6 +44,11 @@ const ClientsRoute = ClientsRouteImport.update({
 const DeliveriesRoute = DeliveriesRouteImport.update({
   id: '/deliveries',
   path: '/deliveries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GlobalRoute = GlobalRouteImport.update({
+  id: '/global',
+  path: '/global',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/call-tracker': typeof CallTrackerRoute
   '/clients': typeof ClientsRoute
   '/deliveries': typeof DeliveriesRoute
+  '/global': typeof GlobalRoute
   '/sign-in': typeof SignInRoute
   '/staff': typeof StaffRoute
   '/unassigned': typeof UnassignedRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/call-tracker': typeof CallTrackerRoute
   '/clients': typeof ClientsRoute
   '/deliveries': typeof DeliveriesRoute
+  '/global': typeof GlobalRoute
   '/sign-in': typeof SignInRoute
   '/staff': typeof StaffRoute
   '/unassigned': typeof UnassignedRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/call-tracker': typeof CallTrackerRoute
   '/clients': typeof ClientsRoute
   '/deliveries': typeof DeliveriesRoute
+  '/global': typeof GlobalRoute
   '/sign-in': typeof SignInRoute
   '/staff': typeof StaffRoute
   '/unassigned': typeof UnassignedRoute
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/call-tracker'
     | '/clients'
     | '/deliveries'
+    | '/global'
     | '/sign-in'
     | '/staff'
     | '/unassigned'
@@ -177,6 +187,7 @@ export interface FileRouteTypes {
     | '/call-tracker'
     | '/clients'
     | '/deliveries'
+    | '/global'
     | '/sign-in'
     | '/staff'
     | '/unassigned'
@@ -193,6 +204,7 @@ export interface FileRouteTypes {
     | '/call-tracker'
     | '/clients'
     | '/deliveries'
+    | '/global'
     | '/sign-in'
     | '/staff'
     | '/unassigned'
@@ -211,6 +223,7 @@ export interface RootRouteChildren {
   CallTrackerRoute: typeof CallTrackerRoute
   ClientsRoute: typeof ClientsRoute
   DeliveriesRoute: typeof DeliveriesRoute
+  GlobalRoute: typeof GlobalRoute
   SignInRoute: typeof SignInRoute
   StaffRoute: typeof StaffRoute
   UnassignedRoute: typeof UnassignedRoute
@@ -247,6 +260,13 @@ declare module '@tanstack/react-router' {
       path: '/deliveries'
       fullPath: '/deliveries'
       preLoaderRoute: typeof DeliveriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/global': {
+      id: '/global'
+      path: '/global'
+      fullPath: '/global'
+      preLoaderRoute: typeof GlobalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -353,6 +373,7 @@ const rootRouteChildren: RootRouteChildren = {
   CallTrackerRoute: CallTrackerRoute,
   ClientsRoute: ClientsRoute,
   DeliveriesRoute: DeliveriesRoute,
+  GlobalRoute: GlobalRoute,
   SignInRoute: SignInRoute,
   StaffRoute: StaffRoute,
   UnassignedRoute: UnassignedRoute,

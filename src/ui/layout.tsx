@@ -12,6 +12,7 @@ const agencyPages = [
   { to: '/call-tracker', label: 'Call tracker' },
   { to: '/unassigned', label: 'Unassigned' },
   { to: '/deliveries', label: 'Deliveries' },
+  { to: '/global', label: 'Global' },
   { to: '/staff', label: 'Staff' },
 ] as const
 

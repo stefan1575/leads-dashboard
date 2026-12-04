@@ -17,7 +17,14 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
-import type { SetupHistoryField, SetupValue } from '#/domain/setup'
+import type {
+  Channel,
+  DomainRole,
+  JobsAccess,
+  MessageKind,
+  SetupHistoryField,
+  SetupValue,
+} from '#/domain/setup'
 
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
   dataType: () => 'bytea',
@@ -236,17 +243,87 @@ export const numberSetup = pgTable(
 )
 
 /**
- * Every change to a client's setup: who made it, when, and the value before
- * and after. Written only by `writeSetup`, in the same transaction as the
- * change; the database refuses to change or delete a row here.
+ * Who should get a client's messages, each with how and which kinds; with no
+ * client, a Global recipient, who gets every client's. A record only: the app
+ * sends nothing to anyone. Part of a client's setup: only `writeSetup` writes it.
  */
-export const setupHistory = pgTable(
-  'setup_history',
+export const recipients = pgTable('recipients', {
+  id: serial('id').primaryKey(),
+  /** Null for a Global recipient. */
+  clientId: integer('client_id').references(() => clients.id),
+  name: text('name').notNull(),
+  channel: text('channel').$type<Channel>().notNull(),
+  /** An email address in lower case, or a phone number in E.164. */
+  address: text('address').notNull(),
+  kinds: text('kinds').array().$type<Array<MessageKind>>().notNull(),
+  on: boolean('on').notNull().default(true),
+})
+
+/**
+ * The Global recipients switched off for one client: a row here means that
+ * client's messages are not for them, while every other client's still are.
+ * Part of a client's setup: only `writeSetup` writes it.
+ */
+export const globalRecipientsOff = pgTable(
+  'global_recipients_off',
+  {
+    clientId: integer('client_id')
+      .notNull()
+      .references(() => clients.id),
+    recipientId: integer('recipient_id')
+      .notNull()
+      .references(() => recipients.id),
+  },
+  (t) => [primaryKey({ columns: [t.clientId, t.recipientId] })],
+)
+
+/** A client's domains. Part of its setup: only `writeSetup` writes it. */
+export const domains = pgTable(
+  'domains',
   {
     id: serial('id').primaryKey(),
     clientId: integer('client_id')
       .notNull()
       .references(() => clients.id),
+    /** In lower case, e.g. example-plumbing.test; no client has one twice. */
+    name: text('name').notNull(),
+    role: text('role').$type<DomainRole>().notNull(),
+    owner: text('owner').notNull().default(''),
+    /** Who controls its DNS. */
+    dns: text('dns').notNull().default(''),
+    /** Where its mail is hosted. */
+    mail: text('mail').notNull().default(''),
+  },
+  (t) => [uniqueIndex('domains_client_name').on(t.clientId, t.name)],
+)
+
+/**
+ * Which jobs system a client uses and how its jobs can be read. Its key is
+ * kept to read the jobs with, and never leaves the server: no page's data
+ * carries it. Part of a client's setup: only `writeSetup` writes it.
+ */
+export const jobsSystems = pgTable('jobs_systems', {
+  clientId: integer('client_id')
+    .primaryKey()
+    .references(() => clients.id),
+  system: text('system').notNull().default(''),
+  access: text('access').$type<JobsAccess | ''>().notNull().default(''),
+  key: text('key'),
+  keySetAt: timestamp('key_set_at', { withTimezone: true, mode: 'date' }),
+})
+
+/**
+ * Every change to a client's setup, or, with no client, to the Global
+ * recipients: who made it, when, and the value before and after. Written
+ * only by `writeSetup`, in the same transaction as the change; the database
+ * refuses to change or delete a row here.
+ */
+export const setupHistory = pgTable(
+  'setup_history',
+  {
+    id: serial('id').primaryKey(),
+    /** Null for a change to the Global recipients. */
+    clientId: integer('client_id').references(() => clients.id),
     at: timestamp('at', { withTimezone: true, mode: 'date' }).notNull(),
     /** Who made it; null for a change made outside the app's pages. */
     by: integer('by').references(() => staff.id),
@@ -255,7 +332,9 @@ export const setupHistory = pgTable(
     /** For a number's part: the call tracker's id for it, and the number as it was then. */
     numberId: text('number_id'),
     number: text('number'),
-    /** Null before: the client was added. */
+    /** For a recipient's or a domain's part: which one, as it was then. */
+    item: text('item'),
+    /** Null before: the client, a recipient or a domain was added. */
     before: jsonb('before').$type<SetupValue>(),
     after: jsonb('after').$type<SetupValue>().notNull(),
   },

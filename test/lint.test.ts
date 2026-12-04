@@ -291,12 +291,69 @@ describe('lint fails a write to a client setup table outside writeSetup', () => 
       'db.$client.query(\'insert into "public"."number_setup" values (1)\')',
     ],
     ['e2e/example.ts', "db.$client.exec('TRUNCATE setup_history')"],
+    [
+      'src/server/example.ts',
+      'db.insert(schema.recipients).values({ name: "x" })',
+    ],
+    ['src/server/example.ts', 'db.delete(schema.globalRecipientsOff)'],
+    ['src/server/example.ts', 'tx.update(schema.domains).set({ owner: "" })'],
+    [
+      'src/server/example.ts',
+      'db.update(schema.jobsSystems).set({ key: "x" })',
+    ],
+    [
+      'src/server/example.ts',
+      "db.$client.query('update jobs_systems set key = 1')",
+    ],
   ])('%s: %s', async (file, code) => {
     expect(
       await problems(
         file,
         `declare const db: any, tx: any, schema: any, sql: any, insert: any, clients: any, name: string
 export const y = () => ${code}
+`,
+      ),
+    ).not.toEqual([])
+  })
+})
+
+// The app contacts nobody: a recipient is a record, and no code sends an email or a text.
+describe('lint fails code that could send an email or a text', () => {
+  test.each([
+    ['src/server/setup/example.ts', 'nodemailer'],
+    ['src/server/example.ts', 'twilio'],
+    ['src/server/example.ts', '@sendgrid/mail'],
+    ['src/server/example.ts', 'resend'],
+    ['src/server/example.ts', '@aws-sdk/client-ses'],
+    ['src/server/example.ts', 'node:net'],
+    ['src/server/example.ts', 'tls'],
+    ['src/server/example.ts', 'node:child_process'],
+    ['src/server/call-tracker/example.ts', 'node:net'],
+    ['src/ui/example.tsx', 'nodemailer'],
+    ['src/domain/example.ts', 'twilio'],
+  ])('%s imports %s', async (file, from) => {
+    expect(
+      await problems(
+        file,
+        `import * as x from '${from}'
+export const y = x
+`,
+      ),
+    ).not.toEqual([])
+    expect(
+      await problems(
+        file,
+        `export const load = () => import('${from}')
+`,
+      ),
+    ).not.toEqual([])
+  })
+
+  test('a fetch to a mail service, from the server', async () => {
+    expect(
+      await problems(
+        'src/server/setup/example.ts',
+        `export const send = () => fetch('https://mail.example.test/send', { method: 'POST' })
 `,
       ),
     ).not.toEqual([])

@@ -3,13 +3,16 @@ import { describe, expect, test } from 'vitest'
 import {
   changedFields,
   changedNumberParts,
+  changedParts,
   detailFields,
   lines,
+  readDomain,
+  readRecipient,
   ringsTo,
   shownInMoreThanOnePlace,
   valueText,
 } from './setup'
-import type { BusinessDetails } from './setup'
+import type { BusinessDetails, Domain, DomainField } from './setup'
 
 describe('a list typed one per line', () => {
   test('keeps each item once, in one form, and drops empty lines', () => {
@@ -118,5 +121,79 @@ describe('the parts of a number an editor changed', () => {
     expect(
       changedNumberParts(from, { shownWhere: 'Yard sign', ringsTo: 'soon' }),
     ).toBeNull()
+  })
+})
+
+describe('a typed recipient', () => {
+  const typed = {
+    name: '  Night   desk ',
+    channel: 'Email' as const,
+    address: ' Desk@Example.TEST ',
+    kinds: ['Texts' as const, 'Missed calls' as const],
+  }
+
+  test('is kept in one form: one-line name, address in lower case, kinds in order', () => {
+    expect(readRecipient(typed)).toEqual({
+      recipient: {
+        name: 'Night desk',
+        channel: 'Email',
+        address: 'desk@example.test',
+        kinds: ['Missed calls', 'Texts'],
+      },
+    })
+  })
+
+  test('by text has its number in E.164', () => {
+    expect(
+      readRecipient({ ...typed, channel: 'Text', address: '(512) 555-0199' }),
+    ).toMatchObject({ recipient: { address: '+15125550199' } })
+  })
+
+  test.each([
+    { ...typed, name: '' },
+    { ...typed, address: 'desk at example' },
+    { ...typed, channel: 'Text' as const, address: 'desk@example.test' },
+    { ...typed, kinds: [] },
+  ])('is refused when a part is missing or wrong: %o', (wrong) => {
+    expect(readRecipient(wrong)).toHaveProperty('problem')
+  })
+})
+
+describe('a typed domain', () => {
+  const typed = {
+    name: 'HTTPS://www.Example-Plumbing.test/contact?x=1',
+    role: 'Main site' as const,
+    owner: ' The  client ',
+    dns: '',
+    mail: '',
+  }
+
+  test('is read from a web address, in lower case', () => {
+    expect(readDomain(typed)).toEqual({
+      domain: {
+        ...typed,
+        name: 'www.example-plumbing.test',
+        owner: 'The client',
+      },
+    })
+  })
+
+  test.each(['example', 'not a domain', '-bad-.test', ''])(
+    '%o is refused',
+    (name) => {
+      expect(readDomain({ ...typed, name })).toHaveProperty('problem')
+    },
+  )
+})
+
+describe('the parts an editor changed', () => {
+  test('are the ones that differ, read as saved', () => {
+    expect(
+      changedParts<Domain, DomainField>(
+        ['name', 'role', 'owner'],
+        { name: 'a.test', role: 'Main site', owner: 'x', dns: '', mail: '' },
+        { name: 'a.test', role: 'Redirect', owner: 'x' },
+      ),
+    ).toEqual({ role: 'Redirect' })
   })
 })
