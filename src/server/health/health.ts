@@ -135,22 +135,25 @@ async function apiFindings(
   db: Database,
   callTracker: CallTracker,
 ): Promise<Array<Finding>> {
-  let outcome: ApiOutcome
-  let read = 0
+  // The lists' answers in the order they came, kept even when a later list
+  // got no answer, so the first failure in that order is the one shown.
+  const answers: Array<Delivery> = []
+  let unreachable: string | null = null
   let attempts: Array<RecordingAttempt> = []
   try {
-    const { answers, recordings } = await pollOnce(db, callTracker)
-    read = answers.length
-    attempts = recordings
-    const refused = answers.find((answer) => !answer.accepted)
-    outcome =
-      refused === undefined
-        ? { kind: 'answered', httpStatus: 200, accepted: true, message: '' }
-        : outcomeOf(refused)
+    attempts = (await pollOnce(db, callTracker, answers)).recordings
   } catch (error) {
     if (!(error instanceof CallTrackerUnreachable)) throw error
-    outcome = { kind: 'unreachable', message: error.message }
+    unreachable = error.message
   }
+  const read = answers.length
+  const refused = answers.find((answer) => !answer.accepted)
+  const outcome: ApiOutcome =
+    refused !== undefined
+      ? outcomeOf(refused)
+      : unreachable !== null
+        ? { kind: 'unreachable', message: unreachable }
+        : { kind: 'answered', httpStatus: 200, accepted: true, message: '' }
   const worked = {
     reach: 'The call tracker answered',
     apiKey: 'The call tracker took the API key',

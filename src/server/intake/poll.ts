@@ -110,13 +110,15 @@ export interface PollResult {
  * The timed read: the call tracker's companies, numbers, calls and texts, and
  * the recordings the app lacks. Throws `CallTrackerUnreachable` when a list
  * got no answer at all; a recording that got none is told in `recordings`, so
- * the lists already read still count.
+ * the lists already read still count. Each list's answer is added to `seen`
+ * as it is kept, so the answers that came before a list got none are there
+ * even when it throws.
  */
 export async function pollOnce(
   db: Database,
   callTracker: CallTracker,
+  seen: Array<Delivery> = [],
 ): Promise<PollResult> {
-  const seen: Array<Delivery> = []
   await keepAnswer(db, await callTracker.companies(), companiesSchema, seen)
   await keepAnswer(db, await callTracker.numbers(), numbersSchema, seen)
 

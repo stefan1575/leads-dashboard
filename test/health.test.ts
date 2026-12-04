@@ -290,3 +290,31 @@ test('reports a refused download even when another recording succeeds', async ()
   expect(otherDownloads).toBeGreaterThan(0)
   expect((await statuses()).recordings).toBe('failing')
 })
+
+test('keeps the first API failure when a later request drops', async () => {
+  const { db, fake, statuses } = await start()
+  const baseUrl = await listen(
+    createServer((req, res) => {
+      if (req.url?.startsWith('/v1/companies')) {
+        res.writeHead(429)
+        res.end('Rate limit exceeded')
+        return
+      }
+      if (req.url?.startsWith('/v1/numbers')) {
+        req.socket.destroy()
+        return
+      }
+      fake.handle(req, res)
+    }),
+  )
+  await checkHealth(db, createCallTracker({ baseUrl, apiKey }), {
+    secrets: [apiKey, secret],
+    webhookGraceSeconds: 60,
+    now: () => new Date(),
+  })
+  expect(await statuses()).toEqual(expected('rateLimit'))
+  const rateLimit = (await readHealth(db)).parts.find(
+    ({ part }) => part === 'rateLimit',
+  )
+  expect(rateLimit?.state?.message).toContain('Rate limit exceeded')
+})
