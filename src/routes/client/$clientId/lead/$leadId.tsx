@@ -55,7 +55,7 @@ function LeadPage() {
         <p className="text-sm text-neutral-600">
           <span className="tabular-nums">{lead.number}</span> ·{' '}
           {lead.firstInAt === null
-            ? `${summary.name} first reached them through ${lead.source} on ${longDate(lead.firstAt)}`
+            ? `${summary.name} first called or texted them through ${lead.source} on ${longDate(lead.firstAt)}`
             : `first reached ${summary.name} through ${lead.source} on ${longDate(lead.firstInAt)}`}
           . Every call and text between them, oldest first.
         </p>
