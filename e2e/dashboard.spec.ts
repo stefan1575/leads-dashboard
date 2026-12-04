@@ -5,6 +5,9 @@ import { signInWith, waitForTheApp } from './sign-in'
 import { firstLink } from './where'
 import type { Locator, Page } from '@playwright/test'
 
+// A browser whose locale and time zone are not the server's.
+test.use({ locale: 'de-DE', timezoneId: 'Pacific/Honolulu' })
+
 /** A client's row on the Dashboard. */
 const clientRow = (page: Page, name: string): Locator =>
   page
@@ -79,6 +82,14 @@ test('staff sign in to the Dashboard and open a client from it', async ({
   await expect(clientRow(page, empty)).toContainText('None yet')
   const counts = await rowCounts(clientRow(page, busy))
   expect(counts).toEqual([1, 1, 0])
+
+  // The time reads the same in the server's page as in the browser's.
+  const renderedTime = await clientRow(page, busy).locator('time').innerText()
+  const serverDashboard = await page.request.get('/')
+  expect(serverDashboard.ok()).toBe(true)
+  expect(
+    (await serverDashboard.text()).match(/<time[^>]*>([^<]*)<\/time>/)?.[1],
+  ).toBe(renderedTime)
 
   // The Unassigned line: a count, and a link there.
   const line = page.getByLabel('Unassigned', { exact: true })

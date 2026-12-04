@@ -9,13 +9,18 @@ export const Route = createFileRoute('/')({
   component: DashboardPage,
 })
 
+/**
+ * The server renders this first and the browser then takes it over, so both
+ * must write the same text: one locale and one time zone, named on screen.
+ */
 const when = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, {
+  `${new Date(iso).toLocaleString('en-US', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  })
+    timeZone: 'UTC',
+  })} UTC`
 
 const plural = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`

@@ -80,7 +80,8 @@ async function addAClient(db: Database, name: string): Promise<number> {
 /** Three clients and calls to each, and one company linked to nobody. */
 async function agency() {
   const db = await freshDatabase()
-  const busy = await addAClient(db, 'Busy Plumbing')
+  // Named to sort last by name: it comes first only by who needs attention most.
+  const busy = await addAClient(db, 'Waiting Plumbing')
   const calm = await addAClient(db, 'Calm Roofing')
   const unlinked = await addAClient(db, 'Unlinked Gardens')
   const quiet = await addAClient(db, 'Quiet Electric')
@@ -204,7 +205,9 @@ describe('the Dashboard', () => {
         needsFollowUp: counts['needs-follow-up'],
       })
     }
-    expect(clients.find((row) => row.name === 'Busy Plumbing')).toMatchObject({
+    expect(
+      clients.find((row) => row.name === 'Waiting Plumbing'),
+    ).toMatchObject({
       reachedOut: 4,
       neverReached: 2,
       needsFollowUp: 1,
@@ -216,7 +219,7 @@ describe('the Dashboard', () => {
     const { db } = await agency()
     const { clients } = await dashboardOf(db, now)
     expect(clients.map((row) => row.name)).toEqual([
-      'Busy Plumbing',
+      'Waiting Plumbing',
       'Calm Roofing',
       'Quiet Electric',
       'Unlinked Gardens',
