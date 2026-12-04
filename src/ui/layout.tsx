@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 
 /** The agency's pages, in the sidebar when Agency is picked. */
 const agencyPages = [
+  { to: '/', label: 'Dashboard' },
   { to: '/clients', label: 'Clients' },
   { to: '/call-tracker', label: 'Call tracker' },
   { to: '/unassigned', label: 'Unassigned' },
@@ -95,6 +96,8 @@ export function Layout({
                       to={page.to}
                       className={pageLink}
                       activeProps={activePage}
+                      // The Dashboard's address, /, starts every other's.
+                      activeOptions={{ exact: page.to === '/' }}
                     >
                       {page.label}
                     </Link>

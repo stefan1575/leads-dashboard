@@ -19,7 +19,7 @@ export const linksFile = join(e2eDir, 'links.json')
 export const firstStaff = [
   'first@example.test',
   'deliveries@example.test',
-  'home@example.test',
+  'dashboard@example.test',
   'clients@example.test',
   'unassigned@example.test',
   'past-the-end@example.test',
