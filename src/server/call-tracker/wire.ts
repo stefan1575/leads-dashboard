@@ -116,14 +116,26 @@ export function texts(body: Uint8Array): Parsed<TrackedText[]> {
   return parse(body, (json) => list(json, 'texts').map(sentText))
 }
 
-/** How many companies or numbers a listing holds; their details are kept only as received. */
-export function listed(
-  body: Uint8Array,
-  name: 'companies' | 'numbers',
-): Parsed<number> {
+/** A company as the call tracker lists it. */
+export interface TrackedCompany {
+  id: string
+  name: string
+}
+
+export function companies(body: Uint8Array): Parsed<TrackedCompany[]> {
+  return parse(body, (json) =>
+    list(json, 'companies').map((value) => {
+      const item = object(value, 'one of companies')
+      return { id: text(item, 'id'), name: text(item, 'name') }
+    }),
+  )
+}
+
+/** How many numbers a listing holds; their details are kept only as received. */
+export function numbers(body: Uint8Array): Parsed<number> {
   return parse(body, (json) => {
-    const items = list(json, name)
-    for (const item of items) text(object(item, `one of ${name}`), 'id')
+    const items = list(json, 'numbers')
+    for (const item of items) text(object(item, 'one of numbers'), 'id')
     return items.length
   })
 }

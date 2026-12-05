@@ -42,6 +42,7 @@ export async function findConnection(
 /** What a delivery holds that the app derives anything from. */
 export type Derived =
   | { kind: 'messages'; messages: Message[] }
+  | { kind: 'companies'; companies: wire.TrackedCompany[] }
   | { kind: 'listed'; count: number }
   | { kind: 'recording'; callId: string }
 
@@ -82,9 +83,14 @@ export function read(
       return messages(wire.calls(body), callMessage)
     case 'texts':
       return messages(wire.texts(body), textMessage)
-    case 'companies':
+    case 'companies': {
+      const parsed = wire.companies(body)
+      return parsed.ok
+        ? { ok: true, derived: { kind: 'companies', companies: parsed.value } }
+        : parsed
+    }
     case 'numbers': {
-      const parsed = wire.listed(body, kind)
+      const parsed = wire.numbers(body)
       return parsed.ok
         ? { ok: true, derived: { kind: 'listed', count: parsed.value } }
         : parsed
@@ -165,6 +171,8 @@ function itemCount(reading: Reading): number | null {
   if (!reading.ok) return null
   if (reading.derived.kind === 'messages')
     return reading.derived.messages.length
+  if (reading.derived.kind === 'companies')
+    return reading.derived.companies.length
   if (reading.derived.kind === 'listed') return reading.derived.count
   return null
 }
@@ -176,7 +184,11 @@ async function apply(
   channel: Channel,
   derived: Derived,
 ): Promise<void> {
-  // A recording is found by the delivery that holds it, so only calls and texts are derived.
+  if (derived.kind === 'companies') {
+    await applyCompanies(db, connection, deliveryId, derived.companies)
+    return
+  }
+  // A recording is found by the delivery that holds it, and numbers are kept only as received.
   if (derived.kind !== 'messages') return
   if (derived.messages.length === 0) return
   const rows = derived.messages.map((message) => ({
@@ -204,10 +216,33 @@ async function apply(
   if (error) throw new Error(error.message)
 }
 
-/** Throws away an agency's Messages and derives them again from its accepted deliveries, in the order they came. */
+/** Names each listed company as the listing does; a company the listing leaves out keeps its last name. */
+async function applyCompanies(
+  db: Db,
+  connection: Pick<Connection, 'id' | 'agencyId'>,
+  deliveryId: number,
+  companies: wire.TrackedCompany[],
+): Promise<void> {
+  if (companies.length === 0) return
+  const { error } = await db.from('companies').upsert(
+    companies.map((company) => ({
+      agency_id: connection.agencyId,
+      connection_id: connection.id,
+      tracker_id: company.id,
+      name: company.name,
+      delivery_id: deliveryId,
+    })),
+    { onConflict: 'connection_id,tracker_id' },
+  )
+  if (error) throw new Error(error.message)
+}
+
+/** Throws away an agency's Messages and companies and derives them again from its accepted deliveries, in the order they came. */
 export async function rebuildMessages(db: Db, agencyId: string): Promise<void> {
-  const removed = await db.from('messages').delete().eq('agency_id', agencyId)
-  if (removed.error) throw new Error(removed.error.message)
+  for (const table of ['messages', 'companies'] as const) {
+    const removed = await db.from(table).delete().eq('agency_id', agencyId)
+    if (removed.error) throw new Error(removed.error.message)
+  }
   const pageSize = 100
   for (let after = 0; ;) {
     const { data, error } = await db

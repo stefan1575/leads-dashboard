@@ -83,6 +83,113 @@ export type Database = {
           },
         ]
       }
+      clients: {
+        Row: {
+          active: boolean
+          agency_id: string
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          agency_id: string
+          id?: string
+          name: string
+        }
+        Update: {
+          active?: boolean
+          agency_id?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'clients_agency_id_fkey'
+            columns: ['agency_id']
+            isOneToOne: false
+            referencedRelation: 'agencies'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      companies: {
+        Row: {
+          agency_id: string
+          connection_id: string
+          delivery_id: number
+          name: string
+          tracker_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          connection_id: string
+          delivery_id: number
+          name: string
+          tracker_id: string
+        }
+        Update: {
+          agency_id?: string
+          connection_id?: string
+          delivery_id?: number
+          name?: string
+          tracker_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'companies_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+          {
+            foreignKeyName: 'companies_delivery_id_fkey'
+            columns: ['delivery_id']
+            isOneToOne: false
+            referencedRelation: 'deliveries'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      company_links: {
+        Row: {
+          agency_id: string
+          client_id: string
+          company_id: string
+          connection_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          client_id: string
+          company_id: string
+          connection_id: string
+        }
+        Update: {
+          agency_id?: string
+          client_id?: string
+          company_id?: string
+          connection_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'company_links_client_id_agency_id_fkey'
+            columns: ['client_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'clients'
+            referencedColumns: ['id', 'agency_id']
+          },
+          {
+            foreignKeyName: 'company_links_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
+      }
       deliveries: {
         Row: {
           about: string | null
@@ -267,6 +374,43 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      client_messages: {
+        Args: { client_id: string }
+        Returns: {
+          agency_id: string
+          at: string
+          body: string | null
+          company_id: string
+          connection_id: string
+          customer_name: string | null
+          customer_number: string
+          delivery_id: number
+          direction: Database['public']['Enums']['direction']
+          duration_seconds: number | null
+          from_channel: Database['public']['Enums']['channel']
+          id: string
+          kind: Database['public']['Enums']['message_kind']
+          recording_url: string | null
+          status: Database['public']['Enums']['call_status'] | null
+          tracker_id: string
+          tracking_number: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'messages'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      company_message_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          calls: number
+          company_id: string
+          connection_id: string
+          texts: number
+        }[]
+      }
       me: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -287,6 +431,34 @@ export type Database = {
       tables_without_row_level_security: {
         Args: Record<PropertyKey, never>
         Returns: string[]
+      }
+      unassigned_messages: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          agency_id: string
+          at: string
+          body: string | null
+          company_id: string
+          connection_id: string
+          customer_name: string | null
+          customer_number: string
+          delivery_id: number
+          direction: Database['public']['Enums']['direction']
+          duration_seconds: number | null
+          from_channel: Database['public']['Enums']['channel']
+          id: string
+          kind: Database['public']['Enums']['message_kind']
+          recording_url: string | null
+          status: Database['public']['Enums']['call_status'] | null
+          tracker_id: string
+          tracking_number: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'messages'
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       user_id_by_email: { Args: { email: string }; Returns: string }
     }

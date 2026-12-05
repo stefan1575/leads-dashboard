@@ -88,3 +88,6 @@ export function textMessage(text: TrackedText): Message {
 export function replacesHeldVersion(incoming: Channel): boolean {
   return incoming === 'api'
 }
+
+/** A Message as a page lists it: with its own id and its company's name, if the call tracker gave one. */
+export type ListedMessage = Message & { id: string; companyName: string | null }

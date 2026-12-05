@@ -1,4 +1,6 @@
 import { expect, test } from 'vitest'
+import { clientName, switcherChoices } from '../../src/domain/client.ts'
+import type { ClientSummary, SwitcherChoices } from '../../src/domain/client.ts'
 import { contents } from '../../src/domain/delivery.ts'
 import type { DeliverySummary } from '../../src/domain/delivery.ts'
 import { replacesHeldVersion } from '../../src/domain/message.ts'
@@ -40,4 +42,51 @@ test('a delivery says what it holds', () => {
       itemCount: null,
     }),
   ).toBe('A finished call')
+})
+
+test('the switcher lists Agency, then active clients with a company linked, then inactive clients, each by name, and finds by what is typed', () => {
+  const client = (
+    name: string,
+    active: boolean,
+    companies: string[],
+  ): ClientSummary => ({ id: name, name, active, companies })
+  const clients = [
+    client('Oakmere Roofing', true, ['co_2']),
+    client('bluebell Dental', true, ['co_1']),
+    client('Foxglen Plumbing', true, []),
+    client('Larkspur Electric', false, []),
+    client('Copperline Auto', false, ['co_3']),
+  ]
+  const names = (choices: SwitcherChoices) => ({
+    agency: choices.agency,
+    linked: choices.linked.map((each) => each.name),
+    inactive: choices.inactive.map((each) => each.name),
+  })
+  expect(names(switcherChoices(clients, ''))).toEqual({
+    agency: true,
+    linked: ['bluebell Dental', 'Oakmere Roofing'],
+    inactive: ['Copperline Auto', 'Larkspur Electric'],
+  })
+  expect(names(switcherChoices(clients, '  OAK '))).toEqual({
+    agency: false,
+    linked: ['Oakmere Roofing'],
+    inactive: [],
+  })
+  expect(names(switcherChoices(clients, 'age'))).toEqual({
+    agency: true,
+    linked: [],
+    inactive: [],
+  })
+  expect(names(switcherChoices(clients, 'foxglen'))).toEqual({
+    agency: false,
+    linked: [],
+    inactive: [],
+  })
+})
+
+test('a client’s name is kept trimmed, with single spaces, and an empty one is none', () => {
+  expect(clientName('  Juniper   Ridge  Plumbing ')).toBe(
+    'Juniper Ridge Plumbing',
+  )
+  expect(clientName('   ')).toBeNull()
 })
