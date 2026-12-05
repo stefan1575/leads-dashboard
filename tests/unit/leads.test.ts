@@ -268,7 +268,7 @@ test('one person is one Lead, however they called or texted and from whichever o
   const staff = await newStaff(agency.id)
   const [company] = await agency.account.companies()
   if (!company) throw new Error('the account has no companies')
-  const client = await addClient(staff.db, agency.id, company.name)
+  const client = await addClient(staff.db, now, company.name)
   await linkCompany(
     staff.db,
     agency.id,
@@ -358,7 +358,7 @@ test('the database refuses a second Lead for the same client and number', async 
 }) => {
   const agency = await newAgency(onTestFinished, { now })
   const staff = await newStaff(agency.id)
-  const client = await addClient(staff.db, agency.id, 'Larkspur Electric')
+  const client = await addClient(staff.db, now, 'Larkspur Electric')
   const lead = {
     agency_id: agency.id,
     client_id: client.id,
@@ -380,7 +380,7 @@ test('a client whose only calls and texts are older than 30 days shows zeros and
   const staff = await newStaff(agency.id)
   const [company] = await agency.account.companies()
   if (!company) throw new Error('the account has no companies')
-  const client = await addClient(staff.db, agency.id, company.name)
+  const client = await addClient(staff.db, now, company.name)
   await linkCompany(
     staff.db,
     agency.id,

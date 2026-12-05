@@ -1,15 +1,14 @@
 // An agency's clients, the call tracker companies linked to them, and the calls and texts that belong to
 // no client yet. Every function here acts as the signed-in staff member, so row level security keeps it
 // to their agency.
-import { clientName } from '../domain/client.ts'
 import type { ClientSummary } from '../domain/client.ts'
 import type { ListedMessage } from '../domain/message.ts'
 import type { Database } from '../database.types.ts'
 import type { Db } from '../lib/db.ts'
 import { everyRow } from './db.ts'
+import { ClientRefused, changeSetup } from './setup.ts'
 
-/** Why a change to a client can't be made, said to the staff member who tried. */
-export class ClientRefused extends Error {}
+export { ClientRefused }
 
 type MessageRow = Database['public']['Tables']['messages']['Row']
 
@@ -49,20 +48,6 @@ function failed(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
 }
 
-const uniqueViolation = '23505'
-
-function named(typed: string): string {
-  const name = clientName(typed)
-  if (name === null) throw new ClientRefused('A client needs a name.')
-  if (name.length > 200)
-    throw new ClientRefused('A client’s name is at most 200 characters.')
-  return name
-}
-
-function sameName(name: string): ClientRefused {
-  return new ClientRefused(`There is already a client named “${name}”.`)
-}
-
 /** Every client of the agency, by name. */
 export async function listClients(db: Db): Promise<ClientSummary[]> {
   const clients = await everyRow((from, to) =>
@@ -87,46 +72,30 @@ export async function listClients(db: Db): Promise<ClientSummary[]> {
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }))
 }
 
+/** Adds a client by name, as at `now`; its history starts with its name. */
 export async function addClient(
   db: Db,
-  agencyId: string,
+  now: Date,
   typed: string,
 ): Promise<ClientSummary> {
-  const name = named(typed)
+  const id = await changeSetup(db, null, { details: { name: typed } }, now)
   const { data, error } = await db
     .from('clients')
-    .insert({ agency_id: agencyId, name })
     .select('id, name, active')
+    .eq('id', id)
     .single()
-  if (error?.code === uniqueViolation) throw sameName(name)
   failed(error)
   if (!data) throw new Error('the new client was not returned')
   return { ...data, companies: [] }
-}
-
-async function changeClient(
-  db: Db,
-  clientId: string,
-  change: { name?: string; active?: boolean },
-): Promise<void> {
-  const { data, error } = await db
-    .from('clients')
-    .update(change)
-    .eq('id', clientId)
-    .select('id')
-    .maybeSingle()
-  if (error?.code === uniqueViolation && change.name)
-    throw sameName(change.name)
-  failed(error)
-  if (!data) throw new ClientRefused('That client is not this agency’s.')
 }
 
 export async function renameClient(
   db: Db,
   clientId: string,
   typed: string,
+  now: Date,
 ): Promise<void> {
-  await changeClient(db, clientId, { name: named(typed) })
+  await changeSetup(db, clientId, { details: { name: typed } }, now)
 }
 
 /** Marks a client inactive, or active again. Its companies stay linked, and nothing it had is lost. */
@@ -134,8 +103,9 @@ export async function setClientActive(
   db: Db,
   clientId: string,
   active: boolean,
+  now: Date,
 ): Promise<void> {
-  await changeClient(db, clientId, { active })
+  await changeSetup(db, clientId, { details: { active } }, now)
 }
 
 /** Every company the agency's call trackers have listed or sent a call or text from, by name. */

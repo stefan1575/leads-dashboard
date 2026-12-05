@@ -89,6 +89,10 @@ export type Database = {
           agency_id: string
           id: string
           name: string
+          owner_name: string
+          service_area: string
+          sites: string[]
+          trade: string
         }
         ComputedFields: never
         Insert: {
@@ -96,12 +100,20 @@ export type Database = {
           agency_id: string
           id?: string
           name: string
+          owner_name?: string
+          service_area?: string
+          sites?: string[]
+          trade?: string
         }
         Update: {
           active?: boolean
           agency_id?: string
           id?: string
           name?: string
+          owner_name?: string
+          service_area?: string
+          sites?: string[]
+          trade?: string
         }
         Relationships: [
           {
@@ -362,6 +374,39 @@ export type Database = {
           },
         ]
       }
+      number_setups: {
+        Row: {
+          agency_id: string
+          connection_id: string
+          number: string
+          rings_to: string
+          shown_where: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          connection_id: string
+          number: string
+          rings_to?: string
+          shown_where?: string[]
+        }
+        Update: {
+          agency_id?: string
+          connection_id?: string
+          number?: string
+          rings_to?: string
+          shown_where?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'number_setups_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
+      }
       profiles: {
         Row: {
           display_name: string
@@ -377,6 +422,57 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      setup_changes: {
+        Row: {
+          after: NonNullable<Json>
+          agency_id: string
+          at: string
+          before: Json | null
+          by_email: string
+          by_user_id: string
+          client_id: string
+          connection_id: string | null
+          field: string
+          id: number
+          number: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          after: NonNullable<Json>
+          agency_id: string
+          at: string
+          before?: Json | null
+          by_email: string
+          by_user_id: string
+          client_id: string
+          connection_id?: string | null
+          field: string
+          id?: never
+          number?: string | null
+        }
+        Update: {
+          after?: NonNullable<Json>
+          agency_id?: string
+          at?: string
+          before?: Json | null
+          by_email?: string
+          by_user_id?: string
+          client_id?: string
+          connection_id?: string | null
+          field?: string
+          id?: never
+          number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'setup_changes_client_id_agency_id_fkey'
+            columns: ['client_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'clients'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
       }
       staff: {
         Row: {
@@ -404,6 +500,7 @@ export type Database = {
       }
       tracking_numbers: {
         Row: {
+          active: boolean
           agency_id: string
           company_id: string
           connection_id: string
@@ -414,6 +511,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          active?: boolean
           agency_id: string
           company_id: string
           connection_id: string
@@ -423,6 +521,7 @@ export type Database = {
           tracker_id: string
         }
         Update: {
+          active?: boolean
           agency_id?: string
           company_id?: string
           connection_id?: string
@@ -453,6 +552,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      change_client_setup: {
+        Args: { at: string; changes: Json; client_id?: string }
+        Returns: string
+      }
       client_messages: {
         Args: { client_id: string }
         Returns: {
@@ -564,6 +667,7 @@ export type Database = {
           user_id: string
         }[]
       }
+      refuse_setup_change: { Args: { reason: string }; Returns: undefined }
       tables_without_row_level_security: {
         Args: Record<PropertyKey, never>
         Returns: string[]

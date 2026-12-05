@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { systemClock } from '../../lib/clock.ts'
 import type { ClientSummary } from '../../domain/client.ts'
 import {
   ClientRefused,
@@ -45,7 +46,7 @@ export const addAgencyClient = createServerFn({ method: 'POST' })
   .middleware([staffOnly])
   .validator((data: unknown) => ({ name: stringField(data, 'name') }))
   .handler(({ context, data }): Promise<Changed> =>
-    change(() => addClient(context.db, context.agencyId, data.name)),
+    change(() => addClient(context.db, systemClock.now(), data.name)),
   )
 
 export const renameAgencyClient = createServerFn({ method: 'POST' })
@@ -55,7 +56,9 @@ export const renameAgencyClient = createServerFn({ method: 'POST' })
     name: stringField(data, 'name'),
   }))
   .handler(({ context, data }): Promise<Changed> =>
-    change(() => renameClient(context.db, data.clientId, data.name)),
+    change(() =>
+      renameClient(context.db, data.clientId, data.name, systemClock.now()),
+    ),
   )
 
 /** Marks a client inactive, or active again. */
@@ -66,7 +69,14 @@ export const setAgencyClientActive = createServerFn({ method: 'POST' })
     active: booleanField(data, 'active'),
   }))
   .handler(({ context, data }): Promise<Changed> =>
-    change(() => setClientActive(context.db, data.clientId, data.active)),
+    change(() =>
+      setClientActive(
+        context.db,
+        data.clientId,
+        data.active,
+        systemClock.now(),
+      ),
+    ),
   )
 
 /** Every company the agency's call trackers know, with its client. */

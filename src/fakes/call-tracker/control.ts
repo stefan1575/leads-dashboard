@@ -6,8 +6,10 @@ import type {
   Breaks,
   NewAccount,
   NewCall,
+  NewNumber,
   NewText,
   Text,
+  TrackingNumber,
 } from './types.ts'
 
 async function call<T>(
@@ -60,6 +62,21 @@ export async function addText(
     added,
   )
   return answer.text
+}
+
+/** Adds a tracking number to one of the account's companies; nobody has called it yet. */
+export async function addNumber(
+  fake: string,
+  apiKey: string,
+  added: NewNumber,
+): Promise<TrackingNumber> {
+  const answer = await call<{ number: TrackingNumber }>(
+    fake,
+    'POST',
+    `${accountPath(apiKey)}/numbers`,
+    added,
+  )
+  return answer.number
 }
 
 /** Makes the API stop listing a call, as a call tracker does when it drops old history. */

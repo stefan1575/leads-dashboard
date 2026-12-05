@@ -7,7 +7,8 @@ import { newAgencyWithoutFake, newStaff } from '../support/agencies.ts'
 test('every listed tracking number supplies its Source to Activity', async () => {
   const agency = await newAgencyWithoutFake()
   const staff = await newStaff(agency.id)
-  const client = await addClient(staff.db, agency.id, 'Example Plumbing')
+  const now = new Date('2026-11-30T12:00:00Z')
+  const client = await addClient(staff.db, now, 'Example Plumbing')
   const companyId = 'example-company'
   await linkCompany(
     staff.db,
@@ -20,7 +21,6 @@ test('every listed tracking number supplies its Source to Activity', async () =>
   )
   const connection = await findConnection(agency.admin, agency.connectionId)
   if (!connection) throw new Error('No connection')
-  const now = new Date('2026-11-30T12:00:00Z')
   const numbers = Array.from({ length: 1001 }, (_, i) => ({
     id: 'number-' + String(i),
     companyId,

@@ -17,8 +17,10 @@ import type {
   Direction,
   NewAccount,
   NewCall,
+  NewNumber,
   NewText,
   Text,
+  TrackingNumber,
   WebhookResult,
 } from './types.ts'
 
@@ -121,6 +123,18 @@ function readNewText(body: Fields): NewText {
     direction: direction(body),
     body: text(body, 'body'),
     sentAt: time(body, 'sentAt'),
+  }
+}
+
+function readNewNumber(body: Fields): NewNumber {
+  const active = body['active'] ?? true
+  if (typeof active !== 'boolean')
+    throw new HttpError(400, 'active is not true or false')
+  return {
+    companyId: text(body, 'companyId'),
+    number: text(body, 'number'),
+    source: text(body, 'source'),
+    active,
   }
 }
 
@@ -311,6 +325,24 @@ export async function startFakeCallTracker(
         }
         target.texts.push(added)
         send(response, 201, { text: added })
+        return
+      }
+      case 'POST /control/accounts/:id/numbers': {
+        const target = account(path[2] ?? '')
+        const given = readNewNumber(fields(await readBody(request)))
+        if (!target.companies.some((c) => c.id === given.companyId))
+          throw new HttpError(400, 'the account has no such company')
+        if (target.numbers.some((n) => n.number === given.number))
+          throw new HttpError(409, 'the account already has that number')
+        const added: TrackingNumber = {
+          id: `tn_${String(target.numbers.length + 1)}`,
+          companyId: given.companyId,
+          number: given.number,
+          source: given.source,
+          active: given.active ?? true,
+        }
+        target.numbers.push(added)
+        send(response, 201, { number: added })
         return
       }
       case 'DELETE /control/accounts/:id/calls/:id': {

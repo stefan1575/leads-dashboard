@@ -17,6 +17,7 @@ const clientPages = [
   { to: '/clients/$clientId', label: 'Leads' },
   { to: '/clients/$clientId/overview', label: 'Overview' },
   { to: '/clients/$clientId/activity', label: 'Activity' },
+  { to: '/clients/$clientId/setup', label: 'Setup' },
 ] as const
 
 const linkClass =

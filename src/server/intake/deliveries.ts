@@ -259,6 +259,7 @@ async function applyNumbers(
       tracker_id: number.id,
       company_id: number.companyId,
       source: number.source,
+      active: number.active,
       delivery_id: deliveryId,
     })),
     { onConflict: 'connection_id,number' },

@@ -137,6 +137,15 @@ export interface TrackedNumber {
   companyId: string
   number: string
   source: string
+  /** Whether it still rings through. A listing from before the call tracker said so lists every number active. */
+  active: boolean
+}
+
+function active(item: Fields): boolean {
+  const value = item['active'] ?? true
+  if (typeof value !== 'boolean')
+    throw new Unexpected('active is not true or false')
+  return value
 }
 
 export function numbers(body: Uint8Array): Parsed<TrackedNumber[]> {
@@ -148,6 +157,7 @@ export function numbers(body: Uint8Array): Parsed<TrackedNumber[]> {
         companyId: text(item, 'companyId'),
         number: text(item, 'number'),
         source: text(item, 'source'),
+        active: active(item),
       }
     }),
   )

@@ -13,6 +13,8 @@ export interface TrackingNumber {
   companyId: string
   number: string
   source: string
+  /** Whether the number still rings through; an inactive one is kept, and lists as inactive. */
+  active: boolean
 }
 
 export interface Call {
@@ -94,6 +96,14 @@ export interface NewCall {
   status: 'answered' | 'missed'
   startedAt: string
   durationSeconds?: number
+}
+
+/** A tracking number to add to a company, as a call tracker's user buys one. */
+export interface NewNumber {
+  companyId: string
+  number: string
+  source: string
+  active?: boolean
 }
 
 export interface NewText {

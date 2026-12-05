@@ -175,6 +175,7 @@ export function makeAccount(seed: string, now: Date): AccountData {
         companyId: company.id,
         number: fictionalNumber(random, taken),
         source,
+        active: true,
       }),
     )
     numbers.push(...own)

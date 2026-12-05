@@ -70,13 +70,13 @@ test('every active client has a row with its Leads page’s numbers, even with n
       clientId,
     )
   }
-  const linked = await addClient(staff.db, agency.id, first.name)
+  const linked = await addClient(staff.db, now, first.name)
   await link(first.id, linked.id)
-  const other = await addClient(staff.db, agency.id, second.name)
+  const other = await addClient(staff.db, now, second.name)
   await link(second.id, other.id)
-  const empty = await addClient(staff.db, agency.id, 'Nothing Linked Yet')
-  const gone = await addClient(staff.db, agency.id, 'Gone Quiet')
-  await setClientActive(staff.db, gone.id, false)
+  const empty = await addClient(staff.db, now, 'Nothing Linked Yet')
+  const gone = await addClient(staff.db, now, 'Gone Quiet')
+  await setClientActive(staff.db, gone.id, false, now)
 
   const dashboard = await agencyDashboard(staff.db, now)
   expect(dashboard.until).toBe(now.toISOString())

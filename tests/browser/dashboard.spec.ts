@@ -37,7 +37,7 @@ test('staff sign in and land on the Dashboard, every active client’s numbers e
     if (!first || !second) throw new Error('the account has too few companies')
     const clients = []
     for (const company of [first, second]) {
-      const client = await addClient(staff.db, agency.id, company.name)
+      const client = await addClient(staff.db, now, company.name)
       await linkCompany(
         staff.db,
         agency.id,
@@ -46,7 +46,7 @@ test('staff sign in and land on the Dashboard, every active client’s numbers e
       )
       clients.push(client)
     }
-    const empty = await addClient(staff.db, agency.id, 'Nothing Linked Yet')
+    const empty = await addClient(staff.db, now, 'Nothing Linked Yet')
 
     const email = `dana.dash-${randomUUID().slice(0, 8)}@example.test`
     const printed = await run(process.execPath, [

@@ -26,7 +26,7 @@ test('staff open a clientâ€™s Leads, switch between the states, and open a Leadâ
     const staff = await newStaff(agency.id)
     const [company] = await agency.account.companies()
     if (!company) throw new Error('the account has no companies')
-    const client = await addClient(staff.db, agency.id, company.name)
+    const client = await addClient(staff.db, now, company.name)
     await linkCompany(
       staff.db,
       agency.id,

@@ -96,7 +96,7 @@ test('a client’s Activity lists only its own calls and texts of the last 30 da
   const staff = await newStaff(agency.id)
   const [company] = await agency.account.companies()
   if (!company) throw new Error('the account has no companies')
-  const client = await addClient(staff.db, agency.id, 'Harborview Dental')
+  const client = await addClient(staff.db, now, 'Harborview Dental')
   await linkCompany(
     staff.db,
     agency.id,
@@ -196,7 +196,7 @@ test('a recording the call tracker no longer has is shown as gone, and reads sto
     .filter((item) => item.recordingUrl)
     .at(-1)
   if (!call) throw new Error('no seeded recording')
-  const client = await addClient(staff.db, agency.id, 'Bluebell Roofing')
+  const client = await addClient(staff.db, now, 'Bluebell Roofing')
   await linkCompany(
     staff.db,
     agency.id,

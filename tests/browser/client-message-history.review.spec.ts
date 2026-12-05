@@ -67,7 +67,11 @@ test('staff can reach older messages in Unassigned and on the client after linki
   }
 
   await checkOldest('/unassigned')
-  const client = await addClient(staff.db, agency.id, 'Maple Print')
+  const client = await addClient(
+    staff.db,
+    new Date('2026-12-04T17:00:00Z'),
+    'Maple Print',
+  )
   await linkCompany(
     staff.db,
     agency.id,

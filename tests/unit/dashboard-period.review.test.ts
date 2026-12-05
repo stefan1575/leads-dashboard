@@ -14,7 +14,7 @@ test('a client with only historical messages keeps its dashboard row and latest 
   const staff = await newStaff(agency.id)
   const [company] = await agency.account.companies()
   if (!company) throw new Error('the account has no companies')
-  const client = await addClient(staff.db, agency.id, 'Alder Electric')
+  const client = await addClient(staff.db, historicalRead, 'Alder Electric')
   await linkCompany(
     staff.db,
     agency.id,
@@ -38,7 +38,11 @@ test('an active client without a linked company still has a zero row', async ({
 }) => {
   const agency = await newAgency(onTestFinished)
   const staff = await newStaff(agency.id)
-  const client = await addClient(staff.db, agency.id, 'Willow Electric')
+  const client = await addClient(
+    staff.db,
+    new Date('2026-11-30T12:00:00Z'),
+    'Willow Electric',
+  )
 
   expect((await agencyDashboard(staff.db)).rows).toMatchObject([
     { clientId: client.id, counts: { all: 0 }, latestAt: null },

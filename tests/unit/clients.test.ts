@@ -26,20 +26,18 @@ test('staff add, rename and deactivate a client, two clients never share a name,
   const staff = await newStaff(agency.id)
   const outsider = await newStaff(other.id)
 
-  const added = await addClient(staff.db, agency.id, '  Harborview   Dental ')
+  const added = await addClient(staff.db, now, '  Harborview   Dental ')
   expect(added).toMatchObject({ name: 'Harborview Dental', active: true })
-  await expect(
-    addClient(staff.db, agency.id, 'harborview dental'),
-  ).rejects.toThrow(ClientRefused)
-  await expect(addClient(staff.db, agency.id, '   ')).rejects.toThrow(
+  await expect(addClient(staff.db, now, 'harborview dental')).rejects.toThrow(
     ClientRefused,
   )
-  await addClient(staff.db, agency.id, 'Bluebell Roofing')
+  await expect(addClient(staff.db, now, '   ')).rejects.toThrow(ClientRefused)
+  await addClient(staff.db, now, 'Bluebell Roofing')
 
-  await renameClient(staff.db, added.id, 'Harborview Family Dental')
-  await setClientActive(staff.db, added.id, false)
+  await renameClient(staff.db, added.id, 'Harborview Family Dental', now)
+  await setClientActive(staff.db, added.id, false, now)
   await expect(
-    renameClient(staff.db, added.id, 'Bluebell Roofing'),
+    renameClient(staff.db, added.id, 'Bluebell Roofing', now),
   ).rejects.toThrow(ClientRefused)
 
   expect(await listClients(staff.db)).toEqual([
@@ -58,13 +56,15 @@ test('staff add, rename and deactivate a client, two clients never share a name,
   ])
 
   await expect(
-    renameClient(outsider.db, added.id, 'Taken Over'),
+    renameClient(outsider.db, added.id, 'Taken Over', now),
   ).rejects.toThrow(ClientRefused)
-  await expect(setClientActive(outsider.db, added.id, true)).rejects.toThrow(
-    ClientRefused,
-  )
-  await expect(addClient(outsider.db, agency.id, 'Sneaky')).rejects.toThrow()
-  expect(await listClients(outsider.db)).toEqual([])
+  await expect(
+    setClientActive(outsider.db, added.id, true, now),
+  ).rejects.toThrow(ClientRefused)
+  const theirs = await addClient(outsider.db, now, 'Sneaky')
+  expect((await listClients(outsider.db)).map((each) => each.id)).toEqual([
+    theirs.id,
+  ])
 })
 
 test('a company with no client has its calls and texts in Unassigned; linked, they are the client’s; unlinked, they are back; none is ever lost', async ({
@@ -99,7 +99,7 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
   expect(before.total).toBe(all.length)
   expect(ids(before)).toEqual(all.map((item) => item.id).sort())
 
-  const client = await addClient(staff.db, agency.id, first.name)
+  const client = await addClient(staff.db, now, first.name)
   const company = { connectionId: agency.connectionId, companyId: first.id }
   await linkCompany(staff.db, agency.id, company, client.id)
 
@@ -141,7 +141,7 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
   )
 
   // An inactive client takes no new company, and keeps the ones it has.
-  await setClientActive(staff.db, client.id, false)
+  await setClientActive(staff.db, client.id, false, now)
   await expect(
     linkCompany(staff.db, agency.id, company, client.id),
   ).rejects.toThrow(ClientRefused)
@@ -158,12 +158,8 @@ test('staff can’t link another agency’s company, or a company to another age
   await readConnection(agency.admin, agency.connectionId, now)
   const staff = await newStaff(agency.id)
   const outsider = await newStaff(other.id)
-  const theirs = await addClient(
-    outsider.db,
-    other.id,
-    'Riverstone Pest Control',
-  )
-  const ours = await addClient(staff.db, agency.id, 'Silverleaf Landscaping')
+  const theirs = await addClient(outsider.db, now, 'Riverstone Pest Control')
+  const ours = await addClient(staff.db, now, 'Silverleaf Landscaping')
   const company = { connectionId: agency.connectionId, companyId: 'co_1' }
 
   await expect(
