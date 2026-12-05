@@ -357,6 +357,7 @@ export type Database = {
           checked_at: string
           connection_id: string
           failing_since: string | null
+          first_checked_at: string
           message: string | null
           part: Database['public']['Enums']['health_part']
           status: Database['public']['Enums']['health_status']
@@ -367,6 +368,7 @@ export type Database = {
           checked_at: string
           connection_id: string
           failing_since?: string | null
+          first_checked_at: string
           message?: string | null
           part: Database['public']['Enums']['health_part']
           status: Database['public']['Enums']['health_status']
@@ -376,6 +378,7 @@ export type Database = {
           checked_at?: string
           connection_id?: string
           failing_since?: string | null
+          first_checked_at?: string
           message?: string | null
           part?: Database['public']['Enums']['health_part']
           status?: Database['public']['Enums']['health_status']

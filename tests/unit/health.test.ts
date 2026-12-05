@@ -124,17 +124,32 @@ test('the webhook fails when a call that ended after the newest one a webhook br
     call('ca_2', minutes(20), false),
   ]
   expect(
-    webhookFindings(calls, newest, minutes(30)).map((f) => f.status),
+    webhookFindings(calls, newest, minutes(0), minutes(30)).map(
+      (f) => f.status,
+    ),
   ).toEqual(['failing', 'not_reached'])
   // Its webhook may still be on its way.
   expect(
-    webhookFindings(calls, newest, minutes(22)).map((f) => f.status),
-  ).toEqual(['ok', 'ok'])
-  // With no webhook yet there is nothing to compare with.
-  expect(
-    webhookFindings([call('ca_2', minutes(20), false)], null, minutes(30)).map(
+    webhookFindings(calls, newest, minutes(0), minutes(22)).map(
       (f) => f.status,
     ),
+  ).toEqual(['ok', 'ok'])
+  // With no webhook yet, a call that ended after the webhook was first checked should have come by one.
+  const apiOnly = [call('ca_2', minutes(20), false)]
+  expect(
+    webhookFindings(apiOnly, null, minutes(0), minutes(30)).map(
+      (f) => f.status,
+    ),
+  ).toEqual(['failing', 'not_reached'])
+  // One that ended before, such as a first read's history, is not expected to have.
+  expect(
+    webhookFindings(apiOnly, null, minutes(25), minutes(30)).map(
+      (f) => f.status,
+    ),
+  ).toEqual(['ok', 'ok'])
+  // Before its first check there is nothing to compare with.
+  expect(
+    webhookFindings(apiOnly, null, null, minutes(30)).map((f) => f.status),
   ).toEqual(['ok', 'ok'])
 })
 
@@ -303,6 +318,7 @@ test('staff see only their own agency’s health, and nobody but the checks writ
     part: 'reach',
     status: 'ok',
     checked_at: now.toISOString(),
+    first_checked_at: now.toISOString(),
   })
   expect(written.error).not.toBeNull()
   const staff = await newStaff(agency.id)

@@ -21,6 +21,9 @@ create table public.health (
   -- The call tracker's own message, or the app's, with secrets masked.
   message text,
   checked_at timestamptz not null,
+  -- When the part was first checked: a check compares what came after it, such as calls that should have
+  -- come by webhook, and not what was there before.
+  first_checked_at timestamptz not null,
   -- When the part started failing; null unless it is failing.
   failing_since timestamptz,
   primary key (connection_id, part),
@@ -60,9 +63,10 @@ revoke insert, update, delete, truncate on public.health from public, anon, auth
 revoke insert, update, delete, truncate on public.health_changes from public, anon, authenticated, service_role;
 
 -- Records one check of a connection at p_checked_at. p_findings is a list of
--- { part, status, message, keep }: a finding with keep true leaves a part that a check reached before as
--- it was, as when a check had nothing to try for it. A part whose status differs from before gets a row in
--- health_changes. Checks of one connection are recorded one at a time, so no change is logged twice.
+-- { part, status, message, keep }: a finding with keep true leaves a part as the last check that reached
+-- it found it, as when a check had nothing to try for it; so a part that was not reached in between goes
+-- back to what it was before, a failure included, with its first message and since when. A part whose
+-- status differs from before gets a row in health_changes. Checks of one connection are recorded one at a time, so no change is logged twice.
 create function public.record_health(p_connection_id uuid, p_checked_at timestamptz, p_findings jsonb)
 returns void
 language plpgsql
@@ -77,6 +81,8 @@ declare
   v_message text;
   v_before public.health%rowtype;
   v_existed boolean;
+  v_reached public.health_changes%rowtype;
+  v_failing_since timestamptz;
 begin
   select agency_id into v_agency_id
   from public.call_tracker_connections
@@ -91,21 +97,30 @@ begin
     v_message := v_finding ->> 'message';
     select * into v_before from public.health where connection_id = p_connection_id and part = v_part;
     v_existed := found;
-    if v_existed and v_before.status <> 'not_reached' and coalesce((v_finding ->> 'keep')::boolean, false) then
-      continue;
+    v_failing_since := case when v_existed and v_before.status = 'failing' then v_before.failing_since else p_checked_at end;
+    if v_existed and coalesce((v_finding ->> 'keep')::boolean, false) then
+      if v_before.status <> 'not_reached' then
+        continue;
+      end if;
+      -- Not reached since: back to the last status a check that reached it found.
+      select * into v_reached from public.health_changes
+      where connection_id = p_connection_id and part = v_part and to_status <> 'not_reached'
+      order by at desc, id desc
+      limit 1;
+      if found then
+        v_status := v_reached.to_status;
+        v_message := v_reached.message;
+        v_failing_since := v_reached.at;
+      end if;
     end if;
     if not v_existed or v_before.status <> v_status then
       insert into public.health_changes (connection_id, agency_id, part, at, from_status, to_status, message)
       values (p_connection_id, v_agency_id, v_part, p_checked_at, v_before.status, v_status, v_message);
     end if;
-    insert into public.health (connection_id, agency_id, part, status, message, checked_at, failing_since)
+    insert into public.health (connection_id, agency_id, part, status, message, checked_at, first_checked_at, failing_since)
     values (
-      p_connection_id, v_agency_id, v_part, v_status, v_message, p_checked_at,
-      case
-        when v_status <> 'failing' then null
-        when v_existed and v_before.status = 'failing' then v_before.failing_since
-        else p_checked_at
-      end
+      p_connection_id, v_agency_id, v_part, v_status, v_message, p_checked_at, p_checked_at,
+      case when v_status = 'failing' then v_failing_since end
     )
     on conflict (connection_id, part) do update set
       status = excluded.status,

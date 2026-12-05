@@ -28,6 +28,13 @@ async function webhookCheck(
     .limit(1)
     .maybeSingle()
   if (newest.error) throw new Error(newest.error.message)
+  const watched = await db
+    .from('health')
+    .select('first_checked_at')
+    .eq('connection_id', connection.id)
+    .eq('part', 'webhook')
+    .maybeSingle()
+  if (watched.error) throw new Error(watched.error.message)
   const webhooks = await everyRow((from, to) =>
     db
       .from('deliveries')
@@ -61,6 +68,7 @@ async function webhookCheck(
       accepted: newest.data.accepted,
       refusedBecause: newest.data.refused_because,
     },
+    watched.data && new Date(watched.data.first_checked_at),
     now,
   )
 }

@@ -188,27 +188,29 @@ function endOf(call: KnownCall): number {
 }
 
 /**
- * The webhook's parts at `now`: whether every call that ended after the newest call a webhook brought
- * came by webhook too, then whether the newest webhook was accepted.
+ * The webhook's parts at `now`: whether every call that ended after the newest call a webhook brought,
+ * and after `watchedSince`, came by webhook too, then whether the newest webhook was accepted.
+ * `watchedSince` is when the webhook was first checked, or null before its first check: calls that ended
+ * before it, such as a first read's history, aren't expected to have come by webhook.
  */
 export function webhookFindings(
   calls: readonly KnownCall[],
   newest: WebhookDelivery | null,
+  watchedSince: Date | null,
   now: Date,
 ): Finding[] {
-  const byWebhook = calls.filter((call) => call.cameByWebhook)
-  const latestEnd = Math.max(...byWebhook.map(endOf))
-  const missing =
-    byWebhook.length === 0
-      ? []
-      : calls
-          .filter(
-            (call) =>
-              !call.cameByWebhook &&
-              endOf(call) > latestEnd &&
-              endOf(call) <= now.getTime() - webhookGraceMs,
-          )
-          .sort((a, b) => endOf(a) - endOf(b))
+  const after = Math.max(
+    watchedSince?.getTime() ?? now.getTime(),
+    ...calls.filter((call) => call.cameByWebhook).map(endOf),
+  )
+  const missing = calls
+    .filter(
+      (call) =>
+        !call.cameByWebhook &&
+        endOf(call) > after &&
+        endOf(call) <= now.getTime() - webhookGraceMs,
+    )
+    .sort((a, b) => endOf(a) - endOf(b))
   const [firstMissing] = missing
   return chain([
     {

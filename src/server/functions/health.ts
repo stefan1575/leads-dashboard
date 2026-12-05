@@ -6,9 +6,6 @@ import { everyRow, secretDb } from '../db.ts'
 import { staffOnly } from '../guard.ts'
 import { checkAgency } from '../intake/health.ts'
 
-/** How many of the newest changes Recent changes lists. */
-export const shownChanges = 100
-
 export interface HealthPage {
   /** Each connection's parts; one connection not yet checked when none has been. */
   connections: { connectionId: string | null; rows: HealthRow[] }[]
@@ -29,13 +26,15 @@ export const readHealth = createServerFn({ method: 'GET' })
         .order('part')
         .range(from, to),
     )
-    const changes = await context.db
-      .from('health_changes')
-      .select('id, part, at, from_status, to_status, message')
-      .order('at', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(shownChanges)
-    if (changes.error) throw new Error(changes.error.message)
+    // Recent changes lists every change, so a failure that healed long ago is still there.
+    const changes = await everyRow((from, to) =>
+      context.db
+        .from('health_changes')
+        .select('id, part, at, from_status, to_status, message')
+        .order('at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+    )
     const byConnection = new Map<string, HealthRow[]>()
     for (const row of rows) {
       const checked: HealthRow = {
@@ -61,7 +60,7 @@ export const readHealth = createServerFn({ method: 'GET' })
           }))
     return {
       connections,
-      changes: changes.data.map((change) => ({
+      changes: changes.map((change) => ({
         id: change.id,
         part: change.part,
         at: new Date(change.at).toISOString(),
