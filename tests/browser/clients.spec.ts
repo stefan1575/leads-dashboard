@@ -57,15 +57,16 @@ test('staff add a client, link a call tracker company to it, and switch to the c
     await expect(page.getByRole('row', { name: company.name })).toContainText(
       'None linked',
     )
-    await name.fill('Quillfield Mailers')
+    // A name outside the fake's business words, so a search for the company finds only the company.
+    await name.fill('Wrenwood Mailers')
     await page.getByRole('button', { name: 'Add client' }).click()
-    const quillfield = page.getByRole('row', { name: 'Quillfield Mailers' })
-    await quillfield.getByRole('button', { name: 'Rename' }).click()
-    await quillfield
-      .getByRole('textbox', { name: 'New name for Quillfield Mailers' })
-      .fill('Quillfield Print Shop')
+    const wrenwood = page.getByRole('row', { name: 'Wrenwood Mailers' })
+    await wrenwood.getByRole('button', { name: 'Rename' }).click()
+    await wrenwood
+      .getByRole('textbox', { name: 'New name for Wrenwood Mailers' })
+      .fill('Wrenwood Print Shop')
     await page.getByRole('button', { name: 'Save' }).click()
-    const printShop = page.getByRole('row', { name: 'Quillfield Print Shop' })
+    const printShop = page.getByRole('row', { name: 'Wrenwood Print Shop' })
     await printShop.getByRole('button', { name: 'Mark inactive' }).click()
     await expect(printShop).toContainText('Inactive')
 
@@ -119,7 +120,7 @@ test('staff add a client, link a call tracker company to it, and switch to the c
     ).toHaveText([company.name])
     await expect(
       switcher.getByRole('group', { name: 'Inactive' }).getByRole('link'),
-    ).toHaveText(['Quillfield Print Shop'])
+    ).toHaveText(['Wrenwood Print Shop'])
     await page.screenshot({ path: testInfo.outputPath('switcher.png') })
     await switcher
       .getByRole('searchbox', { name: 'Find a client' })
@@ -155,7 +156,9 @@ test('staff add a client, link a call tracker company to it, and switch to the c
       .getByRole('dialog', { name: 'Switch client' })
       .getByRole('link', { name: 'Agency' })
       .click()
-    await expect(page.getByRole('link', { name: 'Unassigned' })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Unassigned', exact: true }),
+    ).toBeVisible()
   } finally {
     for (const cleanup of cleanups) await cleanup()
   }
