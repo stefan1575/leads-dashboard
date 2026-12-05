@@ -146,3 +146,116 @@ export function inTimeOrder(items: readonly ActivityItem[]): Conversation {
     (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id),
   )
 }
+
+/** How many weeks the weekly chart covers, counted back from the period's end. */
+export const chartWeeks = 26
+
+const weekMs = 7 * 24 * 60 * 60 * 1000
+
+/** One week of the weekly chart: the people of the period who called or texted in it, each once. */
+export interface WeekCount {
+  /** The week runs after `start` up to and including `end`. */
+  start: string
+  end: string
+  people: number
+}
+
+/** One Source: the period's people who first reached out on it, and how many of them were never reached. */
+export interface SourceCount {
+  /** Null for a number the call tracker hasn't listed. */
+  source: string | null
+  people: number
+  neverReached: number
+}
+
+/** A client's Leads of the period and every figure about them, all from the same rows. */
+export interface PeriodLeads {
+  /** The Leads who called or texted in the period, the latest contact first. */
+  rows: LeadRow[]
+  /** The tabs' counts and the cards' four numbers alike. */
+  counts: LeadCounts
+  /** How many of the rows are New. */
+  newCount: number
+  /** The last 26 weeks, oldest first. */
+  weeks: WeekCount[]
+  /** Each Source of the rows, the most people first; its people add up to All and its Never reached to that tab. */
+  sources: SourceCount[]
+}
+
+/**
+ * The period's Leads, from each of a client's Leads with all its calls and texts, as at `until`, the
+ * period's end. Only people who called or texted since the period's start are in it, and every count,
+ * week and Source is over those same people.
+ */
+export function periodLeads(
+  people: readonly {
+    lead: { id: string; number: string }
+    touches: readonly LeadTouch[]
+  }[],
+  since: Date,
+  until: Date,
+): PeriodLeads {
+  const listed = people
+    .map(({ lead, touches }) => ({
+      row: leadRow(lead, touches, since),
+      touches,
+    }))
+    .filter(
+      (person): person is { row: LeadRow; touches: readonly LeadTouch[] } =>
+        person.row !== null,
+    )
+    .sort(
+      (a, b) =>
+        Date.parse(b.row.latestAt) - Date.parse(a.row.latestAt) ||
+        a.row.id.localeCompare(b.row.id),
+    )
+  const rows = listed.map((person) => person.row)
+
+  const end = until.getTime()
+  const weeks: WeekCount[] = Array.from({ length: chartWeeks }, (_, index) => ({
+    start: new Date(end - (chartWeeks - index) * weekMs).toISOString(),
+    end: new Date(end - (chartWeeks - 1 - index) * weekMs).toISOString(),
+    people: 0,
+  }))
+  for (const { touches } of listed) {
+    const reachedOutIn = new Set<number>()
+    for (const touch of touches) {
+      if (touch.direction !== 'inbound') continue
+      const ago = end - Date.parse(touch.at)
+      if (ago < 0) continue
+      // A touch exactly a week back belongs to the older week, which ends there.
+      const weeksAgo = Math.max(0, Math.ceil(ago / weekMs) - 1)
+      if (weeksAgo < chartWeeks) reachedOutIn.add(chartWeeks - 1 - weeksAgo)
+    }
+    for (const index of reachedOutIn) {
+      const week = weeks[index]
+      if (week) week.people += 1
+    }
+  }
+
+  const bySource = new Map<string | null, SourceCount>()
+  for (const row of rows) {
+    const known = bySource.get(row.source) ?? {
+      source: row.source,
+      people: 0,
+      neverReached: 0,
+    }
+    known.people += 1
+    if (row.state === 'never-reached') known.neverReached += 1
+    bySource.set(row.source, known)
+  }
+  const sources = [...bySource.values()].sort(
+    (a, b) =>
+      b.people - a.people ||
+      (a.source === null ? 1 : 0) - (b.source === null ? 1 : 0) ||
+      (a.source ?? '').localeCompare(b.source ?? ''),
+  )
+
+  return {
+    rows,
+    counts: leadCounts(rows),
+    newCount: rows.filter((row) => row.isNew).length,
+    weeks,
+    sources,
+  }
+}

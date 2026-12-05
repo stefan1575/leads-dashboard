@@ -1,8 +1,8 @@
 // A client's Leads and a Lead's conversation. Every function here acts as the signed-in staff member, so
 // row level security keeps it to their agency.
 import { periodStart } from '../domain/activity.ts'
-import { inTimeOrder, leadCounts, leadRow } from '../domain/lead.ts'
-import type { Conversation, LeadCounts, LeadRow } from '../domain/lead.ts'
+import { inTimeOrder, periodLeads } from '../domain/lead.ts'
+import type { Conversation, LeadTouch, PeriodLeads } from '../domain/lead.ts'
 import type { RecordingTries } from '../domain/recording.ts'
 import type { Db } from '../lib/db.ts'
 import {
@@ -15,23 +15,21 @@ import {
 } from './activity.ts'
 import { everyRow } from './db.ts'
 
-export interface Leads {
+/** A client's Leads of the period with their counts and analytics, from one read. */
+export interface Leads extends PeriodLeads {
   /** The period shown, from `since` up to `until`; both null when the agency has heard nothing yet. */
   since: string | null
   until: string | null
-  /** The Leads who called or texted in the period, the latest contact first. */
-  rows: LeadRow[]
-  counts: LeadCounts
 }
 
 const none: Leads = {
   since: null,
   until: null,
-  rows: [],
-  counts: leadCounts([]),
+  ...periodLeads([], new Date(0), new Date(0)),
+  weeks: [],
 }
 
-/** A client's Leads of the last 30 days, each in its one state. None for no client. */
+/** A client's Leads of the last 30 days, each in its one state, with their analytics. None for no client. */
 export async function clientLeads(db: Db, clientId: string): Promise<Leads> {
   const until = uuid.test(clientId) ? await lastHeard(db) : null
   if (!until) return none
@@ -63,39 +61,27 @@ export async function clientLeads(db: Db, clientId: string): Promise<Leads> {
     if (known) known.push(message)
     else byPerson.set(message.lead_number, [message])
   }
-  const rows = leads
-    .map((lead) =>
-      leadRow(
-        lead,
-        (byPerson.get(lead.number) ?? []).map((message) => {
-          const common = {
-            direction: message.direction,
-            at: new Date(message.at).toISOString(),
-            customerName: message.customer_name,
-            source:
-              numbers.get(
-                `${message.connection_id}/${message.tracking_number}`,
-              ) ?? null,
-          }
-          if (message.kind === 'text') return { ...common, kind: 'text' }
-          if (message.status === null)
-            throw new Error(`call ${message.id} has no status`)
-          return { ...common, kind: 'call', status: message.status }
-        }),
-        since,
-      ),
-    )
-    .filter((row) => row !== null)
-    .sort(
-      (a, b) =>
-        Date.parse(b.latestAt) - Date.parse(a.latestAt) ||
-        a.id.localeCompare(b.id),
-    )
+  const people = leads.map((lead) => ({
+    lead,
+    touches: (byPerson.get(lead.number) ?? []).map((message): LeadTouch => {
+      const common = {
+        direction: message.direction,
+        at: new Date(message.at).toISOString(),
+        customerName: message.customer_name,
+        source:
+          numbers.get(`${message.connection_id}/${message.tracking_number}`) ??
+          null,
+      }
+      if (message.kind === 'text') return { ...common, kind: 'text' }
+      if (message.status === null)
+        throw new Error(`call ${message.id} has no status`)
+      return { ...common, kind: 'call', status: message.status }
+    }),
+  }))
   return {
     since: since.toISOString(),
     until: until.toISOString(),
-    rows,
-    counts: leadCounts(rows),
+    ...periodLeads(people, since, until),
   }
 }
 

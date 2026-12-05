@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
 import {
+  chartWeeks,
   leadCounts,
   leadRow,
   leadState,
   leadStates,
+  periodLeads,
 } from '../../src/domain/lead.ts'
 import type { LeadTouch, Touch } from '../../src/domain/lead.ts'
 import { addCall, addText } from '../../src/fakes/call-tracker/control.ts'
@@ -131,6 +133,132 @@ test('a Lead is listed when the person reached out in the period, and is New whe
   })
 })
 
+const day = 24 * 60 * 60 * 1000
+const periodEnd = new Date('2026-11-30T12:00:00Z')
+const periodSince = new Date(periodEnd.getTime() - 30 * day)
+const daysAgo = (days: number): string =>
+  new Date(periodEnd.getTime() - days * day).toISOString()
+const person = (
+  id: string,
+  touches: (Touch & { source?: string | null })[],
+): { lead: { id: string; number: string }; touches: LeadTouch[] } => ({
+  lead: { id, number: `+1512555${id.padStart(4, '0')}` },
+  touches: touches.map((touch) => ({
+    customerName: null,
+    source: 'Radio',
+    ...touch,
+  })),
+})
+const call = (
+  direction: 'inbound' | 'outbound',
+  status: 'answered' | 'missed',
+  days: number,
+  source?: string | null,
+): Touch & { source?: string | null } => ({
+  kind: 'call',
+  direction,
+  status,
+  at: daysAgo(days),
+  ...(source === undefined ? {} : { source }),
+})
+
+test('a person the client only called or texted in the period is in neither the tabs nor the counts', () => {
+  const leads = periodLeads(
+    [
+      person('1', [
+        call('outbound', 'answered', 3),
+        { kind: 'text', direction: 'outbound', at: daysAgo(2) },
+      ]),
+    ],
+    periodSince,
+    periodEnd,
+  )
+  expect(leads.rows).toEqual([])
+  expect(leads.counts).toEqual(leadCounts([]))
+  expect(leads.newCount).toBe(0)
+  expect(leads.sources).toEqual([])
+  expect(leads.weeks.every((week) => week.people === 0)).toBe(true)
+})
+
+test('a person who last reached out before the period, with an answered call from the client in it, is in neither the tabs nor the counts', () => {
+  const leads = periodLeads(
+    [
+      person('1', [
+        call('inbound', 'missed', 40),
+        call('outbound', 'answered', 5),
+      ]),
+    ],
+    periodSince,
+    periodEnd,
+  )
+  expect(leads.rows).toEqual([])
+  expect(leads.counts.all).toBe(0)
+  expect(leads.weeks.every((week) => week.people === 0)).toBe(true)
+})
+
+test('the counts, New, the weeks and the Sources are all over the same people of the period', () => {
+  const leads = periodLeads(
+    [
+      // New, never reached, on Radio; reached out twice in the last week and once three weeks back.
+      person('1', [
+        call('inbound', 'missed', 1),
+        call('inbound', 'missed', 2),
+        call('inbound', 'missed', 20),
+      ]),
+      // First reached out long ago on Billboard, so not New and Billboard, then again in the period, reached.
+      person('2', [
+        call('inbound', 'answered', 100, 'Billboard'),
+        call('inbound', 'answered', 10, 'Radio'),
+      ]),
+      // New, needs follow-up, on a number the call tracker hasn't listed.
+      person('3', [
+        call('inbound', 'answered', 12, null),
+        { kind: 'text', direction: 'inbound', at: daysAgo(11), source: null },
+      ]),
+      // Not in the period.
+      person('4', [call('inbound', 'missed', 31, 'Billboard')]),
+    ],
+    periodSince,
+    periodEnd,
+  )
+  expect(leads.counts).toEqual({
+    all: 3,
+    'never-reached': 1,
+    'needs-follow-up': 1,
+    reached: 1,
+  })
+  expect(leads.newCount).toBe(leads.rows.filter((row) => row.isNew).length)
+  expect(leads.newCount).toBe(2)
+
+  expect(leads.weeks).toHaveLength(chartWeeks)
+  expect(leads.weeks.at(-1)?.end).toBe(periodEnd.toISOString())
+  expect(leads.weeks[0]?.start).toBe(daysAgo(chartWeeks * 7))
+  // Person 1 twice in the last week is counted once; person 2's call 100 days back is in week 15 back.
+  expect(leads.weeks.map((week) => week.people).reverse()).toEqual([
+    1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0,
+  ])
+
+  expect(leads.sources).toEqual([
+    { source: 'Billboard', people: 1, neverReached: 0 },
+    { source: 'Radio', people: 1, neverReached: 1 },
+    { source: null, people: 1, neverReached: 0 },
+  ])
+  const sum = (key: 'people' | 'neverReached'): number =>
+    leads.sources.reduce((total, each) => total + each[key], 0)
+  expect(sum('people')).toBe(leads.counts.all)
+  expect(sum('neverReached')).toBe(leads.counts['never-reached'])
+})
+
+test('nothing in the period is zeros and an empty chart', () => {
+  const leads = periodLeads([], periodSince, periodEnd)
+  expect(leads.counts).toEqual(leadCounts([]))
+  expect(leads.newCount).toBe(0)
+  expect(leads.sources).toEqual([])
+  expect(leads.weeks).toHaveLength(chartWeeks)
+  expect(leads.weeks.every((week) => week.people === 0)).toBe(true)
+})
+
 test('one person is one Lead, however they called or texted and from whichever of the client’s numbers; every Lead is in one state; the conversation is in time order both ways', async ({
   onTestFinished,
 }) => {
@@ -239,4 +367,34 @@ test('the database refuses a second Lead for the same client and number', async 
   expect(made.error).toBeNull()
   const again = await agency.admin.from('leads').insert(lead)
   expect(again.error?.code).toBe('23505')
+})
+
+test('a client whose only calls and texts are older than 30 days shows zeros and an empty chart, not an error', async ({
+  onTestFinished,
+}) => {
+  // The fake's history ends in June; the agency hears from the call tracker again in November.
+  const june = new Date('2026-06-01T12:00:00Z')
+  const agency = await newAgency(onTestFinished, { now: june })
+  await readConnection(agency.admin, agency.connectionId, june)
+  const staff = await newStaff(agency.id)
+  const [company] = await agency.account.companies()
+  if (!company) throw new Error('the account has no companies')
+  const client = await addClient(staff.db, agency.id, company.name)
+  await linkCompany(
+    staff.db,
+    agency.id,
+    { connectionId: agency.connectionId, companyId: company.id },
+    client.id,
+  )
+  expect((await clientLeads(staff.db, client.id)).counts.all).toBeGreaterThan(0)
+
+  await readConnection(agency.admin, agency.connectionId, now)
+  const leads = await clientLeads(staff.db, client.id)
+  expect(leads.until).toBe(now.toISOString())
+  expect(leads.rows).toEqual([])
+  expect(leads.counts).toEqual(leadCounts([]))
+  expect(leads.newCount).toBe(0)
+  expect(leads.sources).toEqual([])
+  expect(leads.weeks).toHaveLength(chartWeeks)
+  expect(leads.weeks.every((week) => week.people === 0)).toBe(true)
 })
