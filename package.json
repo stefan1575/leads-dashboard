@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "node scripts/check.ts",
-    "db:types": "node scripts/db-types.ts"
+    "db:types": "node scripts/db-types.ts",
+    "fake": "bun src/fakes/call-tracker/cli.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",
