@@ -54,22 +54,16 @@ test('staff can reach older messages in Unassigned and on the client after linki
       page.getByText('Maple Print inquiry 200', { exact: true }),
     ).toBeVisible()
     const row = page.getByText(oldest, { exact: true })
-    for (let step = 0; step < 201 && !(await row.isVisible()); step++) {
-      const label = /next|load more|show more|older/i
-      const more = page
-        .getByRole('button', { name: label })
-        .or(page.getByRole('link', { name: label }))
-        .first()
-      if (!(await more.isVisible()) || !(await more.isEnabled())) break
-      const previousRows = await page.getByRole('row').allTextContents()
-      await more.click()
-      await expect
-        .poll(() => page.getByRole('row').allTextContents())
-        .not.toEqual(previousRows)
+    const pages = page.getByRole('navigation', { name: 'Pages' })
+    const older = pages.getByRole('link', { name: 'Older' })
+    for (let number = 1; number <= 201 && (await older.isVisible()); number++) {
+      await older.click()
+      await expect(pages).toContainText(`Page ${String(number + 1)} of`)
     }
-    await expect
-      .soft(row, `oldest retained text is reachable at ${path}`)
-      .toBeVisible({ timeout: 1500 })
+    await expect(
+      row,
+      `oldest retained text is reachable at ${path}`,
+    ).toBeVisible()
   }
 
   await checkOldest('/unassigned')
