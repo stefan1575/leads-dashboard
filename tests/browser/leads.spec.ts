@@ -45,7 +45,9 @@ test('staff open a clientâ€™s Leads, switch between the states, and open a Leadâ
       page.getByRole('heading', { level: 1, name: 'Leads' }),
     ).toBeVisible()
     const tabs = page.getByRole('navigation', { name: 'Lead states' })
-    const rows = page.getByRole('main').getByRole('table').locator('tbody tr')
+    const rows = page
+      .getByRole('table', { name: 'Leads', exact: true })
+      .locator('tbody tr')
     const states = rows.locator('td:nth-child(2)')
     // A tab's name is its label and count, and "Reached" is part of "Never reached", so match all of it.
     const tab = (label: string) =>

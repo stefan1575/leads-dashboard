@@ -6,6 +6,7 @@ import { leadStateNames, leadStates } from '../domain/lead.ts'
 import type { LeadRow, LeadState } from '../domain/lead.ts'
 import type { LeadConversation, Leads } from '../server/functions/leads.ts'
 import { length, recordingNote } from './activity.tsx'
+import { LeadAnalytics } from './lead-analytics.tsx'
 
 /** The Leads page's search: which tab, left out for All, and which Lead is open, if any. */
 export interface LeadsSearch {
@@ -100,6 +101,7 @@ export function ClientLeads({
         )}
         . Times are UTC.
       </p>
+      <LeadAnalytics leads={leads} />
       <nav
         aria-label="Lead states"
         className="mb-4 flex gap-1 border-b border-neutral-200 text-sm"
@@ -158,7 +160,10 @@ function LeadsTable({
   search: LeadsSearch
 }) {
   return (
-    <table className="w-full border-collapse rounded border border-neutral-200 bg-white text-left text-sm">
+    <table
+      aria-label="Leads"
+      className="w-full border-collapse rounded border border-neutral-200 bg-white text-left text-sm"
+    >
       <thead>
         <tr className="border-b border-neutral-200 text-neutral-500">
           <th className="px-3 py-2 font-medium">Person</th>
