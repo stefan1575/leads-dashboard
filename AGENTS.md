@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## This project
+
+Nobody prompts Lovable's agent here: every change comes through this repo, so the notes above are for Lovable's agent, not for you.
+
+- **The schema is this repo's.** Every change is a file in `supabase/migrations`, and `node scripts/db-types.ts` writes `src/integrations/supabase/types.ts` from it. The check builds a fresh local stack from the migrations on every run.
+- **The check is the gate.** `node scripts/check.ts` runs what GitHub's required `check` job runs. `.orchestrator.json` lists the files setup owns: a ticket changes none of them.

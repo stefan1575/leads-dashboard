@@ -2,6 +2,11 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",
+    "scripts/**/*.ts",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "playwright.config.ts",
+    "types/**/*.d.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "eslint.config.js"
@@ -11,7 +16,7 @@
     "jsx": "react-jsx",
     "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["vite/client", "vitest/globals"],
+    "types": ["vite/client", "node"],
 
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,

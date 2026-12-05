@@ -6,3 +6,21 @@ pnpm-lock.yaml
 package-lock.json
 bun.lock
 routeTree.gen.ts
+
+# Lovable's own files: its platform wiring, its generated code and its shadcn components, kept as Lovable writes them.
+.lovable
+AGENTS.md
+components.json
+src/components/ui
+src/lib/error-capture.ts
+src/lib/error-page.ts
+src/lib/lovable-error-reporting.ts
+src/server.ts
+src/routes/README.md
+src/integrations/supabase/types.ts
+supabase/supabase.lock
+test-results
+playwright-report
+.wrangler
+.output
+.nitro

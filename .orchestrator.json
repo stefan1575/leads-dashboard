@@ -1,0 +1,25 @@
+{
+  "check": "node scripts/check.ts",
+  "ci": "check",
+  "test": ["node", "scripts/test-file.ts", "{file}", "{junit}"],
+  "owned": [
+    ".orchestrator.json",
+    ".github/**",
+    ".gitattributes",
+    ".prettierrc",
+    ".prettierignore",
+    "eslint.config.js",
+    "tsconfig.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "vite.config.ts",
+    "bunfig.toml",
+    "scripts/check.ts",
+    "scripts/stack.ts",
+    "scripts/test-file.ts",
+    "scripts/db-types.ts",
+    "supabase/config.jsonc",
+    "tests/support/setup.ts"
+  ],
+  "show": "Run `node scripts/serve.ts` in the background: it starts this checkout's own fresh local Supabase stack, runs the app on a free port and prints one JSON line with the app's URL and the stack's URL and keys. Make any user or rows a screen needs through the stack with the secret key, and use only made-up people and data. Screenshot each screen with `node scripts/shoot.ts <url> <file.png>`, writing the files outside the repo. Publish them with `node scripts/proof.ts <file.png>...`, which commits them to the orphan branch `proof` and prints Markdown image links for the PR. Stop serve.ts when done; if it was killed, run `bun x supabase stack destroy --yes`."
+}
