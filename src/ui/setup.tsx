@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   changeLabel,
-  listOf,
+  changedDetails,
+  changedNumber,
   shownInManyPlaces,
   shownValue,
 } from '../domain/setup.ts'
@@ -11,6 +12,7 @@ import type {
   ClientSetup,
   NumberSetup,
   SetupChanges,
+  TypedDetails,
 } from '../domain/setup.ts'
 import type { Changed } from '../server/functions/clients.ts'
 import { useAction } from './action.ts'
@@ -79,7 +81,7 @@ function DetailsForm({
   onChange: OnChange
 }) {
   const hydrated = useHydrated()
-  const [draft, setDraft] = useState({
+  const [draft, setDraft] = useState<TypedDetails>({
     name: details.name,
     active: details.active,
     trade: details.trade,
@@ -102,16 +104,7 @@ function DetailsForm({
       className="flex max-w-2xl flex-col gap-3 rounded border border-neutral-200 bg-white p-4"
       onSubmit={(event) => {
         event.preventDefault()
-        saving.start({
-          details: {
-            name: draft.name,
-            active: draft.active,
-            trade: draft.trade,
-            serviceArea: draft.serviceArea,
-            ownerName: draft.ownerName,
-            sites: listOf(draft.sites),
-          },
-        })
+        saving.start({ details: changedDetails(details, draft) })
       }}
     >
       <Field label="Name" id="setup-name">
@@ -264,14 +257,7 @@ function NumberRow({
           className="rounded border border-neutral-300 px-3 py-1 hover:bg-neutral-100 disabled:opacity-50"
           onClick={() => {
             saving.start({
-              numbers: [
-                {
-                  connectionId: number.connectionId,
-                  number: number.number,
-                  shownWhere: listOf(shownWhere),
-                  ringsTo,
-                },
-              ],
+              numbers: [changedNumber(number, { shownWhere, ringsTo })],
             })
           }}
         >

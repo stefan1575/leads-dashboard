@@ -4,6 +4,8 @@ import type { ClientSummary, SwitcherChoices } from '../../src/domain/client.ts'
 import { contents } from '../../src/domain/delivery.ts'
 import type { DeliverySummary } from '../../src/domain/delivery.ts'
 import { replacesHeldVersion } from '../../src/domain/message.ts'
+import { changedDetails, changedNumber } from '../../src/domain/setup.ts'
+import type { ClientDetails } from '../../src/domain/setup.ts'
 
 test("the API's version of a Message replaces any held, and a webhook's never does", () => {
   expect(replacesHeldVersion('api')).toBe(true)
@@ -89,4 +91,63 @@ test('a client’s name is kept trimmed, with single spaces, and an empty one is
     'Juniper Ridge Plumbing',
   )
   expect(clientName('   ')).toBeNull()
+})
+
+const savedDetails: ClientDetails = {
+  name: 'Alder Plumbing',
+  active: true,
+  trade: '',
+  serviceArea: 'North side',
+  sites: ['alder.example'],
+  ownerName: '',
+}
+
+test('a details save carries only what was changed from what was saved', () => {
+  expect(
+    changedDetails(savedDetails, {
+      name: ' Alder  Plumbing ',
+      active: true,
+      trade: '',
+      serviceArea: 'North side',
+      sites: 'alder.example\n',
+      ownerName: 'Rosa Quill',
+    }),
+  ).toEqual({ ownerName: 'Rosa Quill' })
+  expect(
+    changedDetails(savedDetails, {
+      name: 'Alder Plumbing',
+      active: false,
+      trade: 'Plumbing',
+      serviceArea: '',
+      sites: 'alder.example\nalder-two.example',
+      ownerName: '',
+    }),
+  ).toEqual({
+    active: false,
+    trade: 'Plumbing',
+    serviceArea: '',
+    sites: ['alder.example', 'alder-two.example'],
+  })
+})
+
+test('a number save carries only what was changed about it', () => {
+  const saved = {
+    connectionId: 'c1',
+    number: '+15550100991',
+    shownWhere: ['Yard signs'],
+    ringsTo: '+15550100100',
+  }
+  expect(
+    changedNumber(saved, { shownWhere: 'Yard signs', ringsTo: '+15550100100' }),
+  ).toEqual({ connectionId: 'c1', number: '+15550100991' })
+  expect(
+    changedNumber(saved, {
+      shownWhere: 'Yard signs\nWebsite footer',
+      ringsTo: '+15550100100',
+    }),
+  ).toEqual({
+    connectionId: 'c1',
+    number: '+15550100991',
+    shownWhere: ['Yard signs', 'Website footer'],
+  })
 })

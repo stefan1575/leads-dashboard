@@ -138,3 +138,58 @@ export function setupValue(value: unknown): SetupValue | null {
   }
   return null
 }
+
+/** A client's details as typed in the form, before each is put in the one form it is kept in. */
+export interface TypedDetails {
+  name: string
+  active: boolean
+  trade: string
+  serviceArea: string
+  /** One site per line. */
+  sites: string
+  ownerName: string
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((each, at) => each === b[at])
+}
+
+/**
+ * Only the details the staff member changed from what was saved when the form opened, so a save never
+ * puts back a value another staff member changed meanwhile.
+ */
+export function changedDetails(
+  saved: ClientDetails,
+  typed: TypedDetails,
+): Partial<ClientDetails> {
+  const changed: Partial<ClientDetails> = {}
+  if (oneLine(typed.name) !== saved.name) changed.name = typed.name
+  if (typed.active !== saved.active) changed.active = typed.active
+  if (oneLine(typed.trade) !== saved.trade) changed.trade = typed.trade
+  if (oneLine(typed.serviceArea) !== saved.serviceArea)
+    changed.serviceArea = typed.serviceArea
+  if (oneLine(typed.ownerName) !== saved.ownerName)
+    changed.ownerName = typed.ownerName
+  const sites = listOf(typed.sites)
+  if (!sameList(sites, saved.sites)) changed.sites = sites
+  return changed
+}
+
+/** Only what the staff member changed about a number from what was saved when the page opened. */
+export function changedNumber(
+  saved: Pick<
+    NumberSetup,
+    'connectionId' | 'number' | 'shownWhere' | 'ringsTo'
+  >,
+  typed: { shownWhere: string; ringsTo: string },
+): NonNullable<SetupChanges['numbers']>[number] {
+  const shownWhere = listOf(typed.shownWhere)
+  return {
+    connectionId: saved.connectionId,
+    number: saved.number,
+    ...(sameList(shownWhere, saved.shownWhere) ? {} : { shownWhere }),
+    ...(oneLine(typed.ringsTo) === saved.ringsTo
+      ? {}
+      : { ringsTo: typed.ringsTo }),
+  }
+}
