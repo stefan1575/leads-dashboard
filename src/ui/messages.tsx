@@ -1,5 +1,25 @@
+import type { ReactNode } from 'react'
 import type { ListedMessage } from '../domain/message.ts'
 import type { MessagePage } from '../server/functions/clients.ts'
+
+/** A message list's search: which page, left out for the first. */
+export interface PageSearch {
+  page?: number
+}
+
+/** Reads a message list's search from the URL. Anything but a whole page number above 1 is the first page. */
+export function pageSearch(search: Record<string, unknown>): PageSearch {
+  const page = Number(search['page'])
+  return Number.isSafeInteger(page) && page > 1 ? { page } : {}
+}
+
+/** The page number a message list's search asks for. */
+export function pageOf(search: PageSearch): number {
+  return search.page ?? 1
+}
+
+/** Draws a link to another page of the same list: its number, and the words to show. */
+export type PageLink = (number: number, label: string) => ReactNode
 
 const when = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
@@ -19,8 +39,14 @@ function what(message: ListedMessage): string {
     : 'Missed'
 }
 
-/** Calls and texts, newest first, each with its company, who it was with and what happened. */
-export function MessagesTable({ page }: { page: MessagePage }) {
+/** Calls and texts, newest first, each with its company, who it was with and what happened, with links to newer and older pages. */
+export function MessagesTable({
+  page,
+  linkTo,
+}: {
+  page: MessagePage
+  linkTo: PageLink
+}) {
   return (
     <>
       <table className="w-full border-collapse bg-white text-left text-sm">
@@ -65,10 +91,17 @@ export function MessagesTable({ page }: { page: MessagePage }) {
           ))}
         </tbody>
       </table>
-      {page.total > page.messages.length && (
-        <p className="mt-2 text-sm text-neutral-500">
-          Showing the newest {page.messages.length} of {page.total}.
-        </p>
+      {page.pages > 1 && (
+        <nav
+          aria-label="Pages"
+          className="mt-2 flex items-center gap-4 text-sm text-neutral-600"
+        >
+          {page.number > 1 && linkTo(page.number - 1, 'Newer')}
+          <span>
+            Page {page.number} of {page.pages}
+          </span>
+          {page.number < page.pages && linkTo(page.number + 1, 'Older')}
+        </nav>
       )}
     </>
   )

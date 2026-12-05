@@ -95,7 +95,7 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
       .sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
   )
   expect(companies.every((company) => company.clientId === null)).toBe(true)
-  const before = await unassignedMessages(staff.db)
+  const before = await unassignedMessages(staff.db, 1)
   expect(before.total).toBe(all.length)
   expect(ids(before)).toEqual(all.map((item) => item.id).sort())
 
@@ -103,12 +103,12 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
   const company = { connectionId: agency.connectionId, companyId: first.id }
   await linkCompany(staff.db, agency.id, company, client.id)
 
-  const theClients = await clientMessages(staff.db, client.id)
+  const theClients = await clientMessages(staff.db, client.id, 1)
   expect(ids(theClients)).toEqual(idsOf(first.id))
   expect(
     theClients.messages.every((message) => message.companyName === first.name),
   ).toBe(true)
-  const unassigned = await unassignedMessages(staff.db)
+  const unassigned = await unassignedMessages(staff.db, 1)
   expect(ids(unassigned)).not.toContain(idsOf(first.id)[0])
   expect(unassigned.total + theClients.total).toBe(all.length)
   expect(await listClients(staff.db)).toEqual([
@@ -117,7 +117,7 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
 
   // A rebuild of everything derived from deliveries keeps the link.
   await rebuildMessages(agency.admin, agency.id)
-  expect(ids(await clientMessages(staff.db, client.id))).toEqual(
+  expect(ids(await clientMessages(staff.db, client.id, 1))).toEqual(
     idsOf(first.id),
   )
 
@@ -129,10 +129,10 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
     client.id,
   )
   await linkCompany(staff.db, agency.id, company, null)
-  expect(ids(await clientMessages(staff.db, client.id))).toEqual(
+  expect(ids(await clientMessages(staff.db, client.id, 1))).toEqual(
     idsOf(second.id),
   )
-  const after = await unassignedMessages(staff.db)
+  const after = await unassignedMessages(staff.db, 1)
   expect(ids(after)).toEqual(
     all
       .filter((item) => item.companyId !== second.id)
@@ -145,7 +145,7 @@ test('a company with no client has its calls and texts in Unassigned; linked, th
   await expect(
     linkCompany(staff.db, agency.id, company, client.id),
   ).rejects.toThrow(ClientRefused)
-  expect(ids(await clientMessages(staff.db, client.id))).toEqual(
+  expect(ids(await clientMessages(staff.db, client.id, 1))).toEqual(
     idsOf(second.id),
   )
 })
@@ -173,11 +173,11 @@ test('staff can’t link another agency’s company, or a company to another age
     linkCompany(outsider.db, other.id, company, theirs.id),
   ).rejects.toThrow(ClientRefused)
   expect(await listCompanies(outsider.db)).toEqual([])
-  expect((await unassignedMessages(outsider.db)).total).toBe(0)
+  expect((await unassignedMessages(outsider.db, 1)).total).toBe(0)
 
   await linkCompany(staff.db, agency.id, company, ours.id)
-  expect((await clientMessages(outsider.db, ours.id)).total).toBe(0)
+  expect((await clientMessages(outsider.db, ours.id, 1)).total).toBe(0)
   // Unlinking another agency's company changes nothing.
   await linkCompany(outsider.db, other.id, company, null)
-  expect((await clientMessages(staff.db, ours.id)).total).toBeGreaterThan(0)
+  expect((await clientMessages(staff.db, ours.id, 1)).total).toBeGreaterThan(0)
 })

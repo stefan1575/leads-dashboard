@@ -2,14 +2,17 @@ import { Link } from '@tanstack/react-router'
 import type { ClientSummary } from '../domain/client.ts'
 import type { MessagePage } from '../server/functions/clients.ts'
 import { MessagesTable, countOf } from './messages.tsx'
+import type { PageLink } from './messages.tsx'
 
 /** A client's first page: its companies and its calls and texts, newest first. */
 export function ClientOverview({
   client,
   page,
+  linkTo,
 }: {
   client: ClientSummary | null
   page: MessagePage
+  linkTo: PageLink
 }) {
   if (!client)
     return (
@@ -48,7 +51,7 @@ export function ClientOverview({
       ) : (
         <>
           <h2 className="mb-2 font-medium">{countOf(page.total)}</h2>
-          <MessagesTable page={page} />
+          <MessagesTable page={page} linkTo={linkTo} />
         </>
       )}
     </>

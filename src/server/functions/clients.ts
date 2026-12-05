@@ -13,7 +13,12 @@ import {
 } from '../clients.ts'
 import type { CompanySummary, MessagePage } from '../clients.ts'
 import { staffOnly } from '../guard.ts'
-import { booleanField, stringField, stringOrNullField } from './input.ts'
+import {
+  booleanField,
+  numberField,
+  stringField,
+  stringOrNullField,
+} from './input.ts'
 
 export type { CompanySummary, MessagePage }
 
@@ -90,17 +95,21 @@ export const linkAgencyCompany = createServerFn({ method: 'POST' })
     ),
   )
 
-/** The calls and texts whose company has no client, newest first. */
+/** One page of the calls and texts whose company has no client, newest first. */
 export const listUnassigned = createServerFn({ method: 'GET' })
   .middleware([staffOnly])
-  .handler(({ context }): Promise<MessagePage> =>
-    unassignedMessages(context.db),
+  .validator((data: unknown) => ({ page: numberField(data, 'page') }))
+  .handler(({ context, data }): Promise<MessagePage> =>
+    unassignedMessages(context.db, data.page),
   )
 
-/** A client's calls and texts, newest first. */
+/** One page of a client's calls and texts, newest first. */
 export const listClientMessages = createServerFn({ method: 'GET' })
   .middleware([staffOnly])
-  .validator((data: unknown) => ({ clientId: stringField(data, 'clientId') }))
+  .validator((data: unknown) => ({
+    clientId: stringField(data, 'clientId'),
+    page: numberField(data, 'page'),
+  }))
   .handler(({ context, data }): Promise<MessagePage> =>
-    clientMessages(context.db, data.clientId),
+    clientMessages(context.db, data.clientId, data.page),
   )

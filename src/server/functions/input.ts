@@ -30,3 +30,10 @@ export function stringOrNullField(data: unknown, name: string): string | null {
     throw new Error(`${name} must be a string or null`)
   return value
 }
+
+/** The number field `name` of a server function's input, or a refusal. */
+export function numberField(data: unknown, name: string): number {
+  const value = field(data, name)
+  if (typeof value !== 'number') throw new Error(`${name} must be a number`)
+  return value
+}

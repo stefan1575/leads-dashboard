@@ -1,9 +1,16 @@
 import { Link } from '@tanstack/react-router'
 import type { MessagePage } from '../server/functions/clients.ts'
 import { MessagesTable, countOf } from './messages.tsx'
+import type { PageLink } from './messages.tsx'
 
 /** The calls and texts whose company has no client yet. */
-export function UnassignedPage({ page }: { page: MessagePage }) {
+export function UnassignedPage({
+  page,
+  linkTo,
+}: {
+  page: MessagePage
+  linkTo: PageLink
+}) {
   return (
     <>
       <h1 className="mb-1 text-xl font-semibold">Unassigned</h1>
@@ -21,7 +28,7 @@ export function UnassignedPage({ page }: { page: MessagePage }) {
             </Link>{' '}
             page and they become that client’s.
           </p>
-          <MessagesTable page={page} />
+          <MessagesTable page={page} linkTo={linkTo} />
         </>
       )}
     </>

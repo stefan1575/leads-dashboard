@@ -23,14 +23,25 @@ export interface CompanySummary {
   texts: number
 }
 
-/** How many of the newest calls and texts a page lists. */
+/** How many calls and texts a page lists. */
 export const shownMessages = 200
 
 export interface MessagePage {
   /** How many there are in all. */
   total: number
-  /** The newest of them, up to `shownMessages`. */
+  /** Which page this is, from 1 for the newest. */
+  number: number
+  /** How many pages there are, at least 1. */
+  pages: number
+  /** This page's calls and texts, newest first, up to `shownMessages`. */
   messages: ListedMessage[]
+}
+
+/** The rows a page number covers, for `range`. A number below 1 or not whole is page 1. */
+function rowsOf(number: number): { from: number; to: number; number: number } {
+  const whole = Number.isSafeInteger(number) && number >= 1 ? number : 1
+  const from = (whole - 1) * shownMessages
+  return { from, to: from + shownMessages - 1, number: whole }
 }
 
 function failed(error: { message: string } | null): void {
@@ -263,6 +274,7 @@ function listed(row: MessageRow, names: Map<string, string>): ListedMessage {
 
 async function page(
   db: Db,
+  number: number,
   asked: PromiseLike<{
     data: MessageRow[] | null
     error: { message: string } | null
@@ -272,34 +284,46 @@ async function page(
   const { data, error, count } = await asked
   failed(error)
   const names = await companyNames(db)
+  const total = count ?? 0
   return {
-    total: count ?? 0,
+    total,
+    number,
+    pages: Math.max(1, Math.ceil(total / shownMessages)),
     messages: (data ?? []).map((row) => listed(row, names)),
   }
 }
 
-/** The calls and texts whose company has no client, newest first. */
-export function unassignedMessages(db: Db): Promise<MessagePage> {
+/** One page of the calls and texts whose company has no client, newest first. */
+export function unassignedMessages(
+  db: Db,
+  number: number,
+): Promise<MessagePage> {
+  const rows = rowsOf(number)
   return page(
     db,
+    rows.number,
     db
       .rpc('unassigned_messages', {}, { count: 'exact' })
-      .range(0, shownMessages - 1),
+      .range(rows.from, rows.to),
   )
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** A client's calls and texts: those of every company linked to it, newest first. None for no client. */
+/** One page of a client's calls and texts: those of every company linked to it, newest first. None for no client. */
 export async function clientMessages(
   db: Db,
   clientId: string,
+  number: number,
 ): Promise<MessagePage> {
-  if (!uuid.test(clientId)) return { total: 0, messages: [] }
+  const rows = rowsOf(number)
+  if (!uuid.test(clientId))
+    return { total: 0, number: rows.number, pages: 1, messages: [] }
   return page(
     db,
+    rows.number,
     db
       .rpc('client_messages', { client_id: clientId }, { count: 'exact' })
-      .range(0, shownMessages - 1),
+      .range(rows.from, rows.to),
   )
 }
