@@ -1,51 +1,56 @@
-import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { addClient, linkCompany } from '../../src/server/clients.ts'
-import { readConnection } from '../../src/server/intake/read.ts'
-import { newAgency, newStaff } from '../support/agencies.ts'
-import { ownerSql, sqlTimeout } from '../support/database.ts'
+import { databaseBefore, sqlTimeout } from '../support/database.ts'
 
 test(
   'applying the Leads migration lists people whose messages and client link already exist',
   async ({ onTestFinished }) => {
-    const now = new Date('2026-11-30T12:00:00Z')
-    const agency = await newAgency(onTestFinished, { now })
-    await readConnection(agency.admin, agency.connectionId, now)
-    const staff = await newStaff(agency.id)
-    const [company] = await agency.account.companies()
-    if (!company) throw new Error('the account has no companies')
-    const client = await addClient(staff.db, agency.id, 'Larkspur Electric')
-    await linkCompany(
-      staff.db,
-      agency.id,
-      { connectionId: agency.connectionId, companyId: company.id },
-      client.id,
-    )
-    const existing = await staff.db
-      .rpc('client_messages', { client_id: client.id })
-      .select('id')
-    expect(existing.error).toBeNull()
-    expect(existing.data?.length).toBeGreaterThan(0)
+    const leadsMigration = '20261205050000_leads.sql'
+    const db = await databaseBefore(onTestFinished, leadsMigration)
+    // The rows a database held before Leads: a client linked to one company, whose messages are with
+    // three people, one of them written two ways, and a message to a company no client has.
+    await db.sql(`
+      insert into public.agencies (id, name)
+        values ('00000000-0000-4000-8000-000000000001', 'Test Agency');
+      insert into public.call_tracker_connections (id, agency_id, api_url, api_key, webhook_secret)
+        values ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001',
+                'http://call-tracker.invalid', 'key', 'secret');
+      insert into public.clients (id, agency_id, name)
+        values ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'Larkspur Electric');
+      insert into public.company_links (agency_id, connection_id, company_id, client_id)
+        values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',
+                'co_linked', '00000000-0000-4000-8000-000000000003');
+      with delivery as (
+        insert into public.deliveries
+          (agency_id, connection_id, received_at, channel, kind, request, status, body, accepted)
+        values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',
+                '2026-11-30T12:00:00Z', 'api', 'texts', '/v1/texts', 200, '\\x00', true)
+        returning id
+      )
+      insert into public.messages
+        (agency_id, connection_id, kind, tracker_id, company_id, tracking_number, customer_number,
+         direction, at, body, delivery_id, from_channel)
+      select '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'text',
+             tracker_id, company_id, '+12025550100', customer_number, 'inbound',
+             '2026-11-29T12:00:00Z', 'Hello', delivery.id, 'api'
+      from delivery, (values
+        ('t1', 'co_linked', '+12025550101'),
+        ('t2', 'co_linked', '(202) 555-0101'),
+        ('t3', 'co_linked', '2025550102'),
+        ('t4', 'co_linked', '+1 202 555 0103'),
+        ('t5', 'co_other', '+12025550199')
+      ) as written (tracker_id, company_id, customer_number);
+    `)
 
-    const migration = readFileSync(
-      'supabase/migrations/20261205050000_leads.sql',
-      'utf8',
+    await db.migrate(leadsMigration)
+
+    const leads = await db.sql(
+      `select number from public.leads where client_id = '00000000-0000-4000-8000-000000000003' order by number;`,
     )
-    // Restore the immediately preceding schema inside one transaction, retaining the client, link and history.
-    const sql = `
-    begin;
-    drop function if exists public.lead_messages(uuid);
-    drop function if exists public.lead_of_message() cascade;
-    drop function if exists public.leads_of_link() cascade;
-    drop table public.leads cascade;
-    alter table public.messages drop column lead_number;
-    drop function public.e164(text);
-    ${migration}
-    select count(*)::int as migrated_lead_count from public.leads where client_id = '${client.id}';
-    rollback;
-  `
-    const result = await ownerSql(sql)
-    expect(Number(result.trim())).toBe(9)
+    expect(leads.trim().split('\n')).toEqual([
+      '+12025550101',
+      '+12025550102',
+      '+12025550103',
+    ])
   },
   sqlTimeout,
 )

@@ -276,3 +276,18 @@ test('lint fails a server read that can return a list without a bound, as the da
   const flagged = (result?.messages ?? []).map((m) => queries[m.line - 3])
   expect(flagged).toEqual(unbounded)
 })
+
+test('lint fails a test that reaches the database as its owner outside a database of its own', async () => {
+  const problems = linter()
+  // Built from parts, as this file is a test and lint would fail the words written out.
+  const docker = 'dock' + 'er'
+  const psql = 'ps' + 'ql'
+  const dump = 'pg_' + 'dump'
+  const exec = `import { execFile } from 'node:child_process'\nexecFile('${docker}', ['exec', '-i', 'db', '${psql}'])\n`
+  for (const code of [exec, `export const d = \`${dump} -U postgres\`\n`])
+    expect(
+      await problems('tests/unit/example.test.ts', code),
+      code,
+    ).not.toEqual([])
+  expect(await problems('tests/support/database.ts', exec)).toEqual([])
+})

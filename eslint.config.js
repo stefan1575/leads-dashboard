@@ -95,6 +95,13 @@ const sharedState = [
   ],
 ]
 /** @type {[string, string][]} */
+const ownerSql = [
+  [
+    `:matches(Literal[value=/(docker|psql|pg_dump|pg_restore)/], TemplateElement[value.raw=/(docker|psql|pg_dump|pg_restore)/])`,
+    'Tests share one database, and owner SQL there locks tables the other tests use. Run it in a database of the test’s own: databaseBefore in tests/support/database.ts.',
+  ],
+]
+/** @type {[string, string][]} */
 const clockReads = [
   [
     `CallExpression[callee.object.name=/^(Date|performance)$/][callee.property.name='now']`,
@@ -540,6 +547,20 @@ export default defineConfig(
   },
   {
     files: ['tests/**'],
+    rules: {
+      'no-restricted-syntax': banned(
+        sleeps,
+        timeouts,
+        retries,
+        sharedState,
+        ownerSql,
+        clockReads,
+      ),
+    },
+  },
+  {
+    // The one place a test reaches the database as its owner, always in a database of the test's own.
+    files: ['tests/support/database.ts'],
     rules: {
       'no-restricted-syntax': banned(
         sleeps,
