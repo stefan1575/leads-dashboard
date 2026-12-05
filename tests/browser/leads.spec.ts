@@ -46,6 +46,7 @@ test('staff open a clientâ€™s Leads, switch between the states, and open a Leadâ
     ).toBeVisible()
     const tabs = page.getByRole('navigation', { name: 'Lead states' })
     const rows = page.getByRole('main').getByRole('table').locator('tbody tr')
+    const states = rows.locator('td:nth-child(2)')
     // A tab's name is its label and count, and "Reached" is part of "Never reached", so match all of it.
     const tab = (label: string) =>
       tabs.getByRole('link', { name: new RegExp(`^${label} [0-9]+$`) })
@@ -65,9 +66,8 @@ test('staff open a clientâ€™s Leads, switch between the states, and open a Leadâ
       await tab(name).click()
       await expect(tab(name)).toHaveAttribute('aria-current', 'page')
       const count = await countOf(name)
-      await expect(rows).toHaveCount(count)
-      for (const row of await rows.all())
-        await expect(row.getByRole('cell').nth(1)).toHaveText(name)
+      // Every row shown is in the tab's state; two tabs can have as many rows, so check each row's state.
+      await expect(states).toHaveText(Array.from({ length: count }, () => name))
       added += count
       await page.screenshot({
         path: testInfo.outputPath(`leads-${state}.png`),
@@ -79,7 +79,12 @@ test('staff open a clientâ€™s Leads, switch between the states, and open a Leadâ
     // Open the Lead whose conversation goes both ways and has a recording to play.
     await tab('Needs follow-up').click()
     await expect(tab('Needs follow-up')).toHaveAttribute('aria-current', 'page')
-    await expect(rows).toHaveCount(await countOf('Needs follow-up'))
+    await expect(states).toHaveText(
+      Array.from(
+        { length: await countOf('Needs follow-up') },
+        () => 'Needs follow-up',
+      ),
+    )
     const conversation = page.getByRole('complementary')
     let opened = false
     for (const row of await rows.all()) {
