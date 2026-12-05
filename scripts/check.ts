@@ -30,6 +30,7 @@ const steps: Step[] = [
       return false;
     },
   ],
+  ["database tests", () => run("bun x supabase test db")],
   ["types", () => run("bun x tsc --noEmit -p tsconfig.json")],
   ["lint", () => run("bun x eslint --max-warnings 0 .")],
   ["unit tests", (stack) => run("bun x vitest run", stackEnv(stack))],

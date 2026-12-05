@@ -8,6 +8,8 @@ export interface Stack {
   url: string;
   publishableKey: string;
   secretKey: string;
+  /** The stack's anon key, a token it signed: tests check their own tokens are signed the same way. */
+  anonKey: string;
 }
 
 /** Runs a command line through the system shell, printing its output. */
@@ -40,10 +42,15 @@ export function freshStack(): Stack {
     output(`bun x supabase start -x ${services} --eager --output-format json`),
   );
   const env = (started as { env?: Record<string, string | undefined> }).env ?? {};
-  const { API_URL, PUBLISHABLE_KEY, SECRET_KEY } = env;
-  if (!API_URL || !PUBLISHABLE_KEY || !SECRET_KEY)
-    throw new Error("supabase start printed no API_URL, PUBLISHABLE_KEY or SECRET_KEY");
-  return { url: API_URL, publishableKey: PUBLISHABLE_KEY, secretKey: SECRET_KEY };
+  const { API_URL, PUBLISHABLE_KEY, SECRET_KEY, ANON_KEY } = env;
+  if (!API_URL || !PUBLISHABLE_KEY || !SECRET_KEY || !ANON_KEY)
+    throw new Error("supabase start printed no API_URL, PUBLISHABLE_KEY, SECRET_KEY or ANON_KEY");
+  return {
+    url: API_URL,
+    publishableKey: PUBLISHABLE_KEY,
+    secretKey: SECRET_KEY,
+    anonKey: ANON_KEY,
+  };
 }
 
 /** The environment the app and the tests read the stack from. */
@@ -53,6 +60,7 @@ export function stackEnv(stack: Stack, appPort?: number): NodeJS.ProcessEnv {
     SUPABASE_URL: stack.url,
     SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     SUPABASE_SECRET_KEY: stack.secretKey,
+    SUPABASE_ANON_KEY: stack.anonKey,
     VITE_SUPABASE_URL: stack.url,
     VITE_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     ...(appPort === undefined ? {} : { APP_PORT: String(appPort) }),
