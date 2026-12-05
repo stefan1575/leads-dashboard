@@ -351,6 +351,87 @@ export type Database = {
           },
         ]
       }
+      health: {
+        Row: {
+          agency_id: string
+          checked_at: string
+          connection_id: string
+          failing_since: string | null
+          message: string | null
+          part: Database['public']['Enums']['health_part']
+          status: Database['public']['Enums']['health_status']
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          checked_at: string
+          connection_id: string
+          failing_since?: string | null
+          message?: string | null
+          part: Database['public']['Enums']['health_part']
+          status: Database['public']['Enums']['health_status']
+        }
+        Update: {
+          agency_id?: string
+          checked_at?: string
+          connection_id?: string
+          failing_since?: string | null
+          message?: string | null
+          part?: Database['public']['Enums']['health_part']
+          status?: Database['public']['Enums']['health_status']
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'health_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
+      }
+      health_changes: {
+        Row: {
+          agency_id: string
+          at: string
+          connection_id: string
+          from_status: Database['public']['Enums']['health_status'] | null
+          id: number
+          message: string | null
+          part: Database['public']['Enums']['health_part']
+          to_status: Database['public']['Enums']['health_status']
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          at: string
+          connection_id: string
+          from_status?: Database['public']['Enums']['health_status'] | null
+          id?: never
+          message?: string | null
+          part: Database['public']['Enums']['health_part']
+          to_status: Database['public']['Enums']['health_status']
+        }
+        Update: {
+          agency_id?: string
+          at?: string
+          connection_id?: string
+          from_status?: Database['public']['Enums']['health_status'] | null
+          id?: never
+          message?: string | null
+          part?: Database['public']['Enums']['health_part']
+          to_status?: Database['public']['Enums']['health_status']
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'health_changes_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
+      }
       jobs_keys: {
         Row: {
           agency_id: string
@@ -880,6 +961,14 @@ export type Database = {
         }
         Returns: string
       }
+      record_health: {
+        Args: {
+          p_checked_at: string
+          p_connection_id: string
+          p_findings: Json
+        }
+        Returns: undefined
+      }
       record_setup_change: {
         Args: {
           about: string
@@ -942,6 +1031,15 @@ export type Database = {
         | 'numbers'
         | 'recording'
       direction: 'inbound' | 'outbound'
+      health_part:
+        | 'reach'
+        | 'api_key'
+        | 'rate_limit'
+        | 'scheduled_read'
+        | 'recordings'
+        | 'webhook'
+        | 'refused'
+      health_status: 'ok' | 'failing' | 'not_reached'
       message_kind: 'call' | 'text'
     }
     CompositeTypes: {
@@ -1081,6 +1179,16 @@ export const Constants = {
         'recording',
       ],
       direction: ['inbound', 'outbound'],
+      health_part: [
+        'reach',
+        'api_key',
+        'rate_limit',
+        'scheduled_read',
+        'recordings',
+        'webhook',
+        'refused',
+      ],
+      health_status: ['ok', 'failing', 'not_reached'],
       message_kind: ['call', 'text'],
     },
   },

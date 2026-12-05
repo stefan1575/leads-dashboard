@@ -15,6 +15,7 @@ import { Route as StaffIndexRouteImport } from './routes/_staff/index'
 import { Route as StaffCallTrackerRouteImport } from './routes/_staff/call-tracker'
 import { Route as StaffDeliveriesRouteImport } from './routes/_staff/deliveries'
 import { Route as StaffGlobalRouteImport } from './routes/_staff/global'
+import { Route as StaffHealthRouteImport } from './routes/_staff/health'
 import { Route as StaffStaffRouteImport } from './routes/_staff/staff'
 import { Route as StaffUnassignedRouteImport } from './routes/_staff/unassigned'
 import { Route as StaffClientsIndexRouteImport } from './routes/_staff/clients/index'
@@ -52,6 +53,11 @@ const StaffDeliveriesRoute = StaffDeliveriesRouteImport.update({
 const StaffGlobalRoute = StaffGlobalRouteImport.update({
   id: '/global',
   path: '/global',
+  getParentRoute: () => StaffRoute,
+} as any)
+const StaffHealthRoute = StaffHealthRouteImport.update({
+  id: '/health',
+  path: '/health',
   getParentRoute: () => StaffRoute,
 } as any)
 const StaffStaffRoute = StaffStaffRouteImport.update({
@@ -111,6 +117,7 @@ export interface FileRoutesByFullPath {
   '/call-tracker': typeof StaffCallTrackerRoute
   '/deliveries': typeof StaffDeliveriesRoute
   '/global': typeof StaffGlobalRoute
+  '/health': typeof StaffHealthRoute
   '/staff': typeof StaffStaffRoute
   '/unassigned': typeof StaffUnassignedRoute
   '/api/recordings/$messageId': typeof ApiRecordingsMessageIdRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/call-tracker': typeof StaffCallTrackerRoute
   '/deliveries': typeof StaffDeliveriesRoute
   '/global': typeof StaffGlobalRoute
+  '/health': typeof StaffHealthRoute
   '/staff': typeof StaffStaffRoute
   '/unassigned': typeof StaffUnassignedRoute
   '/': typeof StaffIndexRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/_staff/call-tracker': typeof StaffCallTrackerRoute
   '/_staff/deliveries': typeof StaffDeliveriesRoute
   '/_staff/global': typeof StaffGlobalRoute
+  '/_staff/health': typeof StaffHealthRoute
   '/_staff/staff': typeof StaffStaffRoute
   '/_staff/unassigned': typeof StaffUnassignedRoute
   '/_staff/': typeof StaffIndexRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/call-tracker'
     | '/deliveries'
     | '/global'
+    | '/health'
     | '/staff'
     | '/unassigned'
     | '/api/recordings/$messageId'
@@ -178,6 +188,7 @@ export interface FileRouteTypes {
     | '/call-tracker'
     | '/deliveries'
     | '/global'
+    | '/health'
     | '/staff'
     | '/unassigned'
     | '/'
@@ -195,6 +206,7 @@ export interface FileRouteTypes {
     | '/_staff/call-tracker'
     | '/_staff/deliveries'
     | '/_staff/global'
+    | '/_staff/health'
     | '/_staff/staff'
     | '/_staff/unassigned'
     | '/_staff/'
@@ -256,6 +268,13 @@ declare module '@tanstack/react-router' {
       path: '/global'
       fullPath: '/global'
       preLoaderRoute: typeof StaffGlobalRouteImport
+      parentRoute: typeof StaffRoute
+    }
+    '/_staff/health': {
+      id: '/_staff/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof StaffHealthRouteImport
       parentRoute: typeof StaffRoute
     }
     '/_staff/staff': {
@@ -328,6 +347,7 @@ interface StaffRouteChildren {
   StaffCallTrackerRoute: typeof StaffCallTrackerRoute
   StaffDeliveriesRoute: typeof StaffDeliveriesRoute
   StaffGlobalRoute: typeof StaffGlobalRoute
+  StaffHealthRoute: typeof StaffHealthRoute
   StaffStaffRoute: typeof StaffStaffRoute
   StaffUnassignedRoute: typeof StaffUnassignedRoute
   StaffIndexRoute: typeof StaffIndexRoute
@@ -342,6 +362,7 @@ const StaffRouteChildren: StaffRouteChildren = {
   StaffCallTrackerRoute: StaffCallTrackerRoute,
   StaffDeliveriesRoute: StaffDeliveriesRoute,
   StaffGlobalRoute: StaffGlobalRoute,
+  StaffHealthRoute: StaffHealthRoute,
   StaffStaffRoute: StaffStaffRoute,
   StaffUnassignedRoute: StaffUnassignedRoute,
   StaffIndexRoute: StaffIndexRoute,

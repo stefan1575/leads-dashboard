@@ -33,6 +33,7 @@ export function Layout({
   staff,
   clients,
   clientId,
+  healthFailing,
   onSignOut,
   children,
 }: {
@@ -40,6 +41,8 @@ export function Layout({
   clients: ClientSummary[]
   /** The client whose pages are open, or undefined on the agency's side. */
   clientId: string | undefined
+  /** Whether a part on Health is failing: Health in the menu is marked red on every page while it is. */
+  healthFailing: boolean
   onSignOut: () => Promise<void>
   children: ReactNode
 }) {
@@ -107,6 +110,20 @@ export function Layout({
               ))}
             </>
           )}
+          <Link
+            to="/health"
+            className={`${linkClass} mt-2 flex items-center gap-2 border-t border-neutral-100`}
+            activeProps={activeLink}
+          >
+            Health
+            {healthFailing && (
+              <span
+                role="img"
+                aria-label="Something is failing"
+                className="h-2 w-2 rounded-full bg-red-600"
+              />
+            )}
+          </Link>
         </nav>
         <main className="min-w-0 flex-1 p-6">{children}</main>
       </div>

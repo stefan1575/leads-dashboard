@@ -3,6 +3,7 @@
 import { systemClock } from '../../lib/clock.ts'
 import type { Db } from '../../lib/db.ts'
 import { signatureHeader, signedBy } from '../call-tracker/signature.ts'
+import { webhookCall } from '../call-tracker/wire.ts'
 import { secretDb } from '../db.ts'
 import { findConnection, take } from './deliveries.ts'
 
@@ -27,12 +28,14 @@ export async function receiveWebhook(
       : signedBy(connection.webhookSecret, body, signature)
         ? null
         : 'wrong signature'
+  // The call it carries is named even when it is refused, so Health can tell which calls came by webhook.
+  const carried = webhookCall(body)
   const stored = await take(db, {
     connection,
     receivedAt: now,
     channel: 'webhook',
     kind: 'call.completed',
-    about: null,
+    about: carried.ok ? carried.value.id : null,
     request: new URL(request.url).pathname,
     status: null,
     contentType: request.headers.get('content-type'),

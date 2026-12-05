@@ -194,8 +194,9 @@ export async function startFakeCallTracker(
   const caller = (request: IncomingMessage): Account => {
     const match = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')
     const found = match?.[1] ? accounts.get(match[1]) : undefined
+    // Like many APIs, it names the key it refuses, so the app must mask it wherever it shows the message.
     if (!found || found.breaks.refuseKey)
-      throw new HttpError(401, 'the API key is refused')
+      throw new HttpError(401, `the API key ${match?.[1] ?? ''} is refused`)
     if (found.breaks.rateLimit)
       throw new HttpError(429, 'too many requests', { 'retry-after': '60' })
     return found

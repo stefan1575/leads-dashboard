@@ -1,6 +1,8 @@
 // One read of a connection's call tracker API: its companies, numbers, every call and text it lists,
 // and the recordings the app doesn't have yet. Each answer is stored as received.
 import type { DeliveryKind } from '../../domain/delivery.ts'
+import { apiFindings, apiStopped } from '../../domain/health.ts'
+import type { ApiAnswer, RecordingTry } from '../../domain/health.ts'
 import { recordingDue, triesByCall, untried } from '../../domain/recording.ts'
 import type { Db } from '../../lib/db.ts'
 import {
@@ -13,7 +15,7 @@ import {
 import type { Answer } from '../call-tracker/client.ts'
 import { everyRow } from '../db.ts'
 import { findConnection, take } from './deliveries.ts'
-import type { Connection } from './deliveries.ts'
+import type { Connection, Stored } from './deliveries.ts'
 
 function refusal(answer: Answer): string | null {
   if (answer.unreachable !== null) return `unreachable: ${answer.unreachable}`
@@ -28,8 +30,8 @@ async function keep(
   kind: DeliveryKind,
   answer: Answer,
   about: string | null = null,
-): Promise<void> {
-  await take(db, {
+): Promise<Stored> {
+  return take(db, {
     connection,
     receivedAt: now,
     channel: 'api',
@@ -86,51 +88,86 @@ async function recordingsWanted(
   )
 }
 
-/** Reads one connection's call tracker once, as at `now`. */
+/** The call tracker's own message in an answer: the error or message it names, or its text when short. */
+export function said(answer: Answer): string | null {
+  if (answer.body.length === 0 || answer.body.length > 2000) return null
+  const text = new TextDecoder().decode(answer.body).trim()
+  try {
+    const json: unknown = JSON.parse(text)
+    if (typeof json === 'object' && json !== null && !Array.isArray(json)) {
+      const fields = json as Record<string, unknown>
+      for (const name of ['error', 'message'])
+        if (typeof fields[name] === 'string') return fields[name]
+    }
+    return null
+  } catch {
+    return answer.contentType?.startsWith('text/') ? text.slice(0, 300) : null
+  }
+}
+
+/** What one read got: each listing's answer and each recording it tried, for Health to check. */
+export interface ReadReport {
+  connection: Connection
+  answers: ApiAnswer[]
+  recordings: RecordingTry[]
+}
+
+/**
+ * Reads one connection's call tracker once, as at `now`. When the API lets none of its listings through
+ * (it can't be reached, refuses the key or limits the rate), the read stops before the recordings.
+ */
 export async function readConnection(
   db: Db,
   connectionId: string,
   now: Date,
-): Promise<void> {
+): Promise<ReadReport> {
   const connection = await findConnection(db, connectionId)
   if (!connection) throw new Error(`no connection ${connectionId}`)
-  await keep(db, connection, now, 'companies', await readCompanies(connection))
-  await keep(db, connection, now, 'numbers', await readNumbers(connection))
-  await keep(db, connection, now, 'calls', await readCalls(connection))
-  await keep(db, connection, now, 'texts', await readTexts(connection))
+  const answers: ApiAnswer[] = []
+  const listings = [
+    ['companies', readCompanies],
+    ['numbers', readNumbers],
+    ['calls', readCalls],
+    ['texts', readTexts],
+  ] as const
+  for (const [kind, readListing] of listings) {
+    const answer = await readListing(connection)
+    const stored = await keep(db, connection, now, kind, answer)
+    answers.push({
+      what: kind,
+      status: answer.status,
+      unreachable: answer.unreachable,
+      said: said(answer),
+      refusedBecause: stored.refusedBecause,
+    })
+  }
+  const recordings: RecordingTry[] = []
+  if (apiStopped(apiFindings(answers)))
+    return { connection, answers, recordings }
   const wanted = await recordingsWanted(db, connection, now)
   // A few at a time, so a long history of recordings is copied quickly without flooding the call tracker.
   const workers = Array.from({ length: 4 }, async () => {
     for (let next = wanted.shift(); next; next = wanted.shift()) {
       const answer = readRecording(connection, next.url)
-      if (answer)
-        await keep(
-          db,
-          connection,
-          now,
-          'recording',
-          await answer,
-          next.trackerId,
-        )
+      if (!answer) continue
+      const got = await answer
+      const stored = await keep(
+        db,
+        connection,
+        now,
+        'recording',
+        got,
+        next.trackerId,
+      )
+      recordings.push({
+        callId: next.trackerId,
+        status: got.status,
+        said: said(got),
+        accepted: stored.accepted,
+        refusedBecause: stored.refusedBecause,
+      })
     }
   })
   await Promise.all(workers)
-}
-
-/** Reads every connection once, as at `now`. One that fails doesn't stop the others. */
-export async function readAll(db: Db, now: Date): Promise<void> {
-  const connections = await everyRow((from, to) =>
-    db
-      .from('call_tracker_connections')
-      .select('id')
-      .order('id')
-      .range(from, to),
-  )
-  for (const { id } of connections) {
-    try {
-      await readConnection(db, id, now)
-    } catch (failure) {
-      console.error(`reading connection ${id} failed`, failure)
-    }
-  }
+  return { connection, answers, recordings }
 }
