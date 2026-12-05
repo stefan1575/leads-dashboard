@@ -89,6 +89,13 @@ create trigger company_links_make_leads
   after insert or update of client_id, company_id on public.company_links
   for each row execute function public.leads_of_link();
 
+-- The Leads of the Messages and links already here when this runs, as the triggers would have made them.
+insert into public.leads (agency_id, client_id, number)
+select distinct l.agency_id, l.client_id, m.lead_number
+from public.company_links l
+join public.messages m on m.connection_id = l.connection_id and m.company_id = l.company_id
+on conflict (client_id, number) do nothing;
+
 revoke execute on function public.lead_of_message() from public, anon, authenticated;
 revoke execute on function public.leads_of_link() from public, anon, authenticated;
 
