@@ -143,6 +143,19 @@ $$;
 
 revoke execute on function public.recipient_summary(public.recipients) from public, anon, authenticated, service_role;
 
+-- A domain as History keeps it when it is added or removed: every setting it has, so a removal keeps
+-- what it was.
+create function public.domain_summary(d public.domains)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_build_object('name', d.name, 'role', d.role, 'owner', d.owner, 'dns', d.dns, 'mail', d.mail);
+$$;
+
+revoke execute on function public.domain_summary(public.domains) from public, anon, authenticated, service_role;
+
 -- Applies `items` to the recipients of `client`, or to the agency's Global recipients when `client` is
 -- null. Each item is one of:
 --   { name, channel, address, kinds, enabled? }  adds one
@@ -287,7 +300,7 @@ begin
         )
         returning * into now_is;
         perform public.record_setup_change(agency, client, at, who, who_email, 'domain', now_is.id, null,
-          null, to_jsonb(now_is.name));
+          null, public.domain_summary(now_is));
         continue;
       end if;
 
@@ -301,7 +314,7 @@ begin
       if item ? 'remove' then
         delete from public.domains d where d.id = was.id;
         perform public.record_setup_change(agency, client, at, who, who_email, 'domain', was.id, null,
-          to_jsonb(was.name), null);
+          public.domain_summary(was), null);
         continue;
       end if;
 

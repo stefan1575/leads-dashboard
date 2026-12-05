@@ -521,7 +521,10 @@ function JobsForm({
   const [system, setSystem] = useState(jobs.system)
   const [access, setAccess] = useState<JobsAccess>(jobs.access)
   const [key, setKey] = useState('')
-  const save = useSave(onChange)
+  // A saved key is never kept in the form: replacing one changes nothing else, so the form stays as it is.
+  const save = useSave(onChange, () => {
+    setKey('')
+  })
   return (
     <form
       aria-label="Jobs system"

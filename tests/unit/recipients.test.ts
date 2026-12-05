@@ -85,6 +85,17 @@ test('a recipient’s address and a domain are kept in one form each, and an edi
     'Answered calls, Missed calls',
   )
   expect(shownValue('jobs_key', 'replaced')).toBe('Replaced (hidden)')
+  expect(
+    shownValue('domain', {
+      name: 'fernhill.example',
+      role: 'landing_page',
+      owner: 'Client',
+      dns: '',
+      mail: 'Made-up Mail Co',
+    }),
+  ).toBe(
+    'fernhill.example (Landing page; owned by Client; mail at Made-up Mail Co)',
+  )
 })
 
 test('staff add, edit, switch off and remove a client’s recipients, and History has each change', async () => {
@@ -436,7 +447,18 @@ test('staff add, edit and remove a client’s domains and set its jobs system; a
 
   expect(removed?.history.map(said)).toEqual(
     expect.arrayContaining([
-      { field: 'domain', about: null, before: null, after: 'fernhill.example' },
+      {
+        field: 'domain',
+        about: null,
+        before: null,
+        after: {
+          name: 'fernhill.example',
+          role: 'website',
+          owner: 'Client',
+          dns: 'Agency',
+          mail: 'Made-up Mail Co',
+        },
+      },
       { field: 'jobs_system', about: null, before: '', after: 'Made-up Jobs' },
       { field: 'jobs_access', about: null, before: '', after: 'api' },
       { field: 'jobs_key', about: null, before: null, after: 'set' },
@@ -453,7 +475,18 @@ test('staff add, edit and remove a client’s domains and set its jobs system; a
         after: '',
       },
       { field: 'jobs_key', about: null, before: 'set', after: 'replaced' },
-      { field: 'domain', about: null, before: 'fernhill.example', after: null },
+      {
+        field: 'domain',
+        about: null,
+        before: {
+          name: 'fernhill.example',
+          role: 'landing_page',
+          owner: 'Client',
+          dns: '',
+          mail: 'Made-up Mail Co',
+        },
+        after: null,
+      },
     ]),
   )
 

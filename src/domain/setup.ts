@@ -119,8 +119,11 @@ export type SetupField =
   | 'jobs_access'
   | 'jobs_key'
 
-/** A value a setup field holds: text, a list of text, or whether the client is active. */
-export type SetupValue = string | string[] | boolean
+/** A domain's settings as History keeps them when it is added or removed. */
+export type DomainSettings = Omit<Domain, 'id'>
+
+/** A value a setup field holds: text, a list of text, whether something is on, or a whole domain. */
+export type SetupValue = string | string[] | boolean | DomainSettings
 
 /** One change in a client's history. */
 export interface SetupChange {
@@ -305,6 +308,7 @@ export function shownValue(
   if (value === null) return '—'
   if (field === 'active') return value === true ? 'Active' : 'Inactive'
   if (typeof value === 'boolean') return value ? 'On' : 'Off'
+  if (isDomainSettings(value)) return domainShown(value)
   if (field === 'recipient_kinds' && Array.isArray(value))
     return value.map((kind) => labelOf(kindLabels, kind)).join(', ')
   if (Array.isArray(value)) return value.length === 0 ? '—' : value.join(', ')
@@ -381,6 +385,42 @@ export function isSetupField(field: string): field is SetupField {
   return fields.includes(field)
 }
 
+/** A domain as History shows it: its name, what it is for, and each setting it has. */
+function domainShown(domain: DomainSettings): string {
+  const settings = [
+    labelOf(roleLabels, domain.role),
+    domain.owner === '' ? null : `owned by ${domain.owner}`,
+    domain.dns === '' ? null : `DNS by ${domain.dns}`,
+    domain.mail === '' ? null : `mail at ${domain.mail}`,
+  ].filter((each) => each !== null)
+  return `${domain.name} (${settings.join('; ')})`
+}
+
+function isDomainSettings(
+  value: string | string[] | DomainSettings,
+): value is DomainSettings {
+  return typeof value === 'object' && !Array.isArray(value)
+}
+
+function domainSettings(value: object): DomainSettings | null {
+  const text = (key: string): string | null => {
+    const each: unknown = Reflect.get(value, key)
+    return typeof each === 'string' ? each : null
+  }
+  const name = text('name')
+  const role = domainRoles.find((each) => each === text('role'))
+  const owner = text('owner')
+  const dns = text('dns')
+  const mail = text('mail')
+  return name === null ||
+    role === undefined ||
+    owner === null ||
+    dns === null ||
+    mail === null
+    ? null
+    : { name, role, owner, dns, mail }
+}
+
 /** A value read back from history, or null when it isn't one a setup holds. */
 export function setupValue(value: unknown): SetupValue | null {
   if (typeof value === 'string' || typeof value === 'boolean') return value
@@ -390,6 +430,7 @@ export function setupValue(value: unknown): SetupValue | null {
       ? entries.filter((each) => typeof each === 'string')
       : null
   }
+  if (typeof value === 'object' && value !== null) return domainSettings(value)
   return null
 }
 
