@@ -12,7 +12,7 @@ const run = promisify(execFile)
 async function signInWith(page: Page, link: string): Promise<void> {
   await page.goto(link)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Deliveries' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
 }
 
 async function newPage(browser: Browser): Promise<Page> {
@@ -58,9 +58,7 @@ test('the first staff member signs in with the link add-staff prints, adds a per
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath('sign-in.png') })
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(
-      page.getByRole('heading', { name: 'Deliveries' }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
     await expect(page.getByRole('banner')).toContainText(first)
 
     await page.getByRole('link', { name: 'Staff' }).click()
@@ -138,5 +136,5 @@ test('a staff member can retry a one-time link after a dropped sign-in request',
   expect(dropped).toBe(true)
   await expect(signInButton).toBeEnabled()
   await signInButton.click()
-  await expect(page.getByRole('heading', { name: 'Deliveries' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
 })

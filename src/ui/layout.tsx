@@ -5,6 +5,7 @@ import { useAction } from './action.ts'
 import { Switcher } from './switcher.tsx'
 
 const agencyPages = [
+  { to: '/', label: 'Dashboard' },
   { to: '/clients', label: 'Clients' },
   { to: '/call-tracker', label: 'Call tracker' },
   { to: '/unassigned', label: 'Unassigned' },
@@ -80,6 +81,7 @@ export function Layout({
                 to={page.to}
                 className={linkClass}
                 activeProps={activeLink}
+                activeOptions={{ exact: page.to === '/' }}
               >
                 {page.label}
               </Link>

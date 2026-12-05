@@ -34,7 +34,35 @@ export async function clientLeads(db: Db, clientId: string): Promise<Leads> {
   const until = uuid.test(clientId) ? await lastHeard(db) : null
   if (!until) return none
   const since = periodStart(until)
-  const [leads, messages, numbers] = await Promise.all([
+  const { period } = await periodOf(
+    db,
+    clientId,
+    since,
+    until,
+    await sources(db),
+  )
+  return { since: since.toISOString(), until: until.toISOString(), ...period }
+}
+
+/** A client's Leads of the period, and when its latest call or text from a person came in. */
+export interface ClientPeriod {
+  period: PeriodLeads
+  /** At any time, not only in the period; null when no person ever called or texted the client. */
+  latestFromPeople: string | null
+}
+
+/**
+ * A client's Leads from `since` up to `until`, from all its Leads and calls and texts. `numbers` is each
+ * tracking number's Source, by connection and number. Its Leads page and the Dashboard both read this.
+ */
+export async function periodOf(
+  db: Db,
+  clientId: string,
+  since: Date,
+  until: Date,
+  numbers: Map<string, string>,
+): Promise<ClientPeriod> {
+  const [leads, messages] = await Promise.all([
     everyRow((from, to) =>
       db
         .from('leads')
@@ -53,7 +81,6 @@ export async function clientLeads(db: Db, clientId: string): Promise<Leads> {
         .order('id')
         .range(from, to),
     ),
-    sources(db),
   ])
   const byPerson = new Map<string, typeof messages>()
   for (const message of messages) {
@@ -78,10 +105,10 @@ export async function clientLeads(db: Db, clientId: string): Promise<Leads> {
       return { ...common, kind: 'call', status: message.status }
     }),
   }))
+  const latest = messages.findLast((message) => message.direction === 'inbound')
   return {
-    since: since.toISOString(),
-    until: until.toISOString(),
-    ...periodLeads(people, since, until),
+    period: periodLeads(people, since, until),
+    latestFromPeople: latest ? new Date(latest.at).toISOString() : null,
   }
 }
 

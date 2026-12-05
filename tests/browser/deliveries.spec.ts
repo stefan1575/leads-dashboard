@@ -49,7 +49,7 @@ test('after a read and a webhook, the Deliveries page lists made-up calls and te
       .addCookies([
         { name: sessionCookie, value: data.session.access_token, url: baseURL },
       ])
-    await page.goto('/')
+    await page.goto('/deliveries')
     await expect(
       page.getByRole('heading', { name: 'Deliveries' }),
     ).toBeVisible()
