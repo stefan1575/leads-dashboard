@@ -122,6 +122,74 @@ const noSuppressions = {
   },
 };
 
+/**
+ * The type information typescript-eslint gives each rule.
+ * @param {unknown} services
+ */
+const typedServices = (services) =>
+  /** @type {{ program: import('typescript').Program | null, esTreeNodeToTSNodeMap: { get(node: unknown): import('typescript').Node } }} */ (
+    services
+  );
+
+const partialRead =
+  "A list read returns every row, or a page that says where the next one starts: read it with everyRow or pageOf (src/server/db.ts), ordered completely. The data API cuts a longer answer off at its max_rows without saying so, and a limit of your own does the same.";
+
+/**
+ * Fails a read of the data API that can answer with part of a list and say nothing: any query sent for a
+ * list (its `data` is an array) unless it asks for one row, and any `.limit()` or `.range()` of its own.
+ * Lists come through everyRow and pageOf in src/server/db.ts, the one file this rule leaves out.
+ * @type {import('eslint').Rule.RuleModule}
+ */
+const completeReads = {
+  meta: { type: "problem", schema: [], messages: { partial: partialRead } },
+  create(context) {
+    const services = typedServices(context.sourceCode.parserServices);
+    const checker = services.program?.getTypeChecker();
+    /** Whether the query, once sent, answers with a list. @param {unknown} node */
+    const answersList = (node) => {
+      if (!checker) return true;
+      const answer = checker.getAwaitedType(
+        checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(node)),
+      );
+      const data = answer && checker.getPropertyOfType(answer, "data");
+      if (!data) return false;
+      const type = checker.getNonNullableType(checker.getTypeOfSymbol(data));
+      return type.isUnion()
+        ? type.types.some((part) => checker.isArrayType(part))
+        : checker.isArrayType(type);
+    };
+    return {
+      CallExpression(node) {
+        if (
+          node.callee.type === "MemberExpression" &&
+          node.callee.property.type === "Identifier" &&
+          ["limit", "range"].includes(node.callee.property.name)
+        ) {
+          context.report({ node, messageId: "partial" });
+          return;
+        }
+        // Only the outermost call of a chain: the query as it is sent.
+        if (node.parent.type === "MemberExpression") return;
+        /** @type {string[]} */
+        const methods = [];
+        /** @type {import('estree').Node} */
+        let at = node;
+        while (
+          at.type === "CallExpression" &&
+          at.callee.type === "MemberExpression" &&
+          at.callee.property.type === "Identifier"
+        ) {
+          methods.push(at.callee.property.name);
+          at = at.callee.object;
+        }
+        const query = methods.includes("from") || methods.includes("rpc");
+        const one = methods[0] === "single" || methods[0] === "maybeSingle";
+        if (query && !one && answersList(node)) context.report({ node, messageId: "partial" });
+      },
+    };
+  },
+};
+
 export default defineConfig(
   {
     ignores: [
@@ -151,7 +219,9 @@ export default defineConfig(
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
       globals: { ...globals.browser, ...globals.node },
     },
-    plugins: { local: { rules: { "no-suppressions": noSuppressions } } },
+    plugins: {
+      local: { rules: { "no-suppressions": noSuppressions, "complete-reads": completeReads } },
+    },
     rules: { "local/no-suppressions": "error" },
   },
   js.configs.recommended,
@@ -161,6 +231,11 @@ export default defineConfig(
   {
     files: ["**/*.js"],
     extends: [tseslint.configs.disableTypeChecked],
+  },
+  {
+    files: ["src/**"],
+    ignores: ["src/server/db.ts"],
+    rules: { "local/complete-reads": "error" },
   },
   {
     files: ["src/**"],
