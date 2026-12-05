@@ -70,6 +70,29 @@ const clockReads = [
   [`CallExpression[callee.name='Date']`, clock],
   [`MemberExpression[object.name='Temporal'][property.name='Now']`, clock],
 ];
+const oneFormat =
+  "A time is written by formatMoment or formatDay (src/lib/time.ts), in a time zone given, so the server's page and the browser's agree.";
+/** @type {[string, string][]} */
+const timeFormats = [
+  [`CallExpression[callee.property.name=/^toLocale(String|DateString|TimeString)$/]`, oneFormat],
+  [
+    `MemberExpression[object.name='Intl'][property.name=/^(DateTimeFormat|RelativeTimeFormat)$/]`,
+    oneFormat,
+  ],
+  [
+    `ImportDeclaration[source.value=/^date-fns/] > ImportSpecifier[imported.name=/^(format|formatDistance|formatRelative|lightFormat|intlFormat)/]`,
+    oneFormat,
+  ],
+];
+const oneAction =
+  "A control runs its request through ActionButton or useAction (src/ui/action.tsx): disabled until the page is ready, and given back with the error when the request fails.";
+/** @type {[string, string][]} */
+const rawControls = [
+  [
+    `JSXOpeningElement[name.name=/^(button|form)$/] > JSXAttribute[name.name=/^(onClick|onSubmit)$/]`,
+    oneAction,
+  ],
+];
 /** @type {[string, string][]} */
 const fakeTimers = sleeps.map(([selector]) => [
   selector,
@@ -190,6 +213,92 @@ const completeReads = {
   },
 };
 
+/**
+ * Fails a server function that takes data without checking it first: what a browser sends is parsed at
+ * the boundary, with `.inputValidator(schema)` on the same chain, so code past it holds a known shape.
+ * @type {import('eslint').Rule.RuleModule}
+ */
+const validatedInput = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      unchecked:
+        "A server function that takes data parses it first: add .inputValidator(<zod schema>) before .handler, so the handler holds a checked shape.",
+    },
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (node.callee.type !== "MemberExpression" || node.callee.property.type !== "Identifier")
+          return;
+        if (node.callee.property.name !== "handler") return;
+        const handler = node.arguments[0];
+        if (!handler || !("params" in handler) || handler.params.length === 0) return;
+        /** @type {string[]} */
+        const methods = [];
+        /** @type {import('estree').Node} */
+        let at = node.callee.object;
+        while (
+          at.type === "CallExpression" &&
+          at.callee.type === "MemberExpression" &&
+          at.callee.property.type === "Identifier"
+        ) {
+          methods.push(at.callee.property.name);
+          at = at.callee.object;
+        }
+        const fromServerFn =
+          at.type === "CallExpression" &&
+          at.callee.type === "Identifier" &&
+          at.callee.name === "createServerFn";
+        if (fromServerFn && !methods.includes("inputValidator"))
+          context.report({ node, messageId: "unchecked" });
+      },
+    };
+  },
+};
+
+/**
+ * Fails an update that doesn't check what it changes is still what the editor saw: every `.update()` has
+ * `.eq("version", <the version read>)` on its chain, so a save over someone else's newer save is refused,
+ * not silently undone.
+ * @type {import('eslint').Rule.RuleModule}
+ */
+const checkedUpdates = {
+  meta: {
+    type: "problem",
+    schema: [],
+    messages: {
+      unchecked:
+        'An update says which version it changes: add .eq("version", <the version the editor read>) and bump it in the same update, and send only the fields the editor changed. A save over a newer one is then refused instead of undoing it.',
+    },
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (node.callee.type !== "MemberExpression" || node.callee.property.type !== "Identifier")
+          return;
+        if (node.callee.property.name !== "update") return;
+        /** @type {import('estree').Node} */
+        let at = node;
+        let checked = false;
+        while (
+          at.parent?.type === "MemberExpression" &&
+          at.parent.parent?.type === "CallExpression"
+        ) {
+          const call = at.parent.parent;
+          const name = at.parent.property.type === "Identifier" ? at.parent.property.name : "";
+          const first = call.arguments[0];
+          if (name === "eq" && first?.type === "Literal" && first.value === "version")
+            checked = true;
+          at = call;
+        }
+        if (!checked) context.report({ node, messageId: "unchecked" });
+      },
+    };
+  },
+};
+
 export default defineConfig(
   {
     ignores: [
@@ -220,7 +329,14 @@ export default defineConfig(
       globals: { ...globals.browser, ...globals.node },
     },
     plugins: {
-      local: { rules: { "no-suppressions": noSuppressions, "complete-reads": completeReads } },
+      local: {
+        rules: {
+          "no-suppressions": noSuppressions,
+          "complete-reads": completeReads,
+          "validated-input": validatedInput,
+          "checked-updates": checkedUpdates,
+        },
+      },
     },
     rules: { "local/no-suppressions": "error" },
   },
@@ -235,11 +351,24 @@ export default defineConfig(
   {
     files: ["src/**"],
     ignores: ["src/server/db.ts"],
-    rules: { "local/complete-reads": "error" },
+    rules: {
+      "local/complete-reads": "error",
+      "local/validated-input": "error",
+      "local/checked-updates": "error",
+    },
   },
   {
     files: ["src/**"],
-    ignores: ["src/lib/clock.ts"],
+    ignores: ["src/lib/clock.ts", "src/lib/time.ts", "src/ui/action.tsx", "src/routes/__root.tsx"],
+    rules: { "no-restricted-syntax": banned(clockReads, timeFormats, rawControls) },
+  },
+  {
+    // The error page's own "Try again" runs before anything else can, so it may use a plain button.
+    files: ["src/routes/__root.tsx"],
+    rules: { "no-restricted-syntax": banned(clockReads, timeFormats) },
+  },
+  {
+    files: ["src/lib/time.ts", "src/ui/action.tsx"],
     rules: { "no-restricted-syntax": banned(clockReads) },
   },
   {
