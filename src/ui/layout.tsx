@@ -13,7 +13,8 @@ const agencyPages = [
 ] as const
 
 const clientPages = [
-  { to: '/clients/$clientId', label: 'Overview' },
+  { to: '/clients/$clientId', label: 'Leads' },
+  { to: '/clients/$clientId/overview', label: 'Overview' },
   { to: '/clients/$clientId/activity', label: 'Activity' },
 ] as const
 
@@ -95,7 +96,7 @@ export function Layout({
                   params={{ clientId }}
                   className={linkClass}
                   activeProps={activeLink}
-                  activeOptions={{ exact: true }}
+                  activeOptions={{ exact: true, includeSearch: false }}
                 >
                   {page.label}
                 </Link>

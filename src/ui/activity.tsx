@@ -23,7 +23,7 @@ const clock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
-function length(seconds: number): string {
+export function length(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   return `${String(minutes)}:${String(seconds % 60).padStart(2, '0')}`
 }
@@ -149,7 +149,9 @@ function Row({ item }: { item: ActivityItem }) {
   )
 }
 
-function recordingNote(item: Extract<ActivityItem, { kind: 'call' }>): string {
+export function recordingNote(
+  item: Extract<ActivityItem, { kind: 'call' }>,
+): string {
   switch (item.recording) {
     case 'gone':
       return 'The call tracker no longer has this recording.'

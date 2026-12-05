@@ -253,6 +253,36 @@ export type Database = {
           },
         ]
       }
+      leads: {
+        Row: {
+          agency_id: string
+          client_id: string
+          id: string
+          number: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          client_id: string
+          id?: string
+          number: string
+        }
+        Update: {
+          agency_id?: string
+          client_id?: string
+          id?: string
+          number?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'leads_client_id_agency_id_fkey'
+            columns: ['client_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'clients'
+            referencedColumns: ['id', 'agency_id']
+          },
+        ]
+      }
       messages: {
         Row: {
           agency_id: string
@@ -268,6 +298,7 @@ export type Database = {
           from_channel: Database['public']['Enums']['channel']
           id: string
           kind: Database['public']['Enums']['message_kind']
+          lead_number: string
           recording_url: string | null
           status: Database['public']['Enums']['call_status'] | null
           tracker_id: string
@@ -288,6 +319,7 @@ export type Database = {
           from_channel: Database['public']['Enums']['channel']
           id?: string
           kind: Database['public']['Enums']['message_kind']
+          lead_number?: never
           recording_url?: string | null
           status?: Database['public']['Enums']['call_status'] | null
           tracker_id: string
@@ -307,6 +339,7 @@ export type Database = {
           from_channel?: Database['public']['Enums']['channel']
           id?: string
           kind?: Database['public']['Enums']['message_kind']
+          lead_number?: never
           recording_url?: string | null
           status?: Database['public']['Enums']['call_status'] | null
           tracker_id?: string
@@ -436,6 +469,7 @@ export type Database = {
           from_channel: Database['public']['Enums']['channel']
           id: string
           kind: Database['public']['Enums']['message_kind']
+          lead_number: string
           recording_url: string | null
           status: Database['public']['Enums']['call_status'] | null
           tracker_id: string
@@ -483,6 +517,36 @@ export type Database = {
           texts: number
         }[]
       }
+      e164: { Args: { number: string }; Returns: string }
+      lead_messages: {
+        Args: { lead_id: string }
+        Returns: {
+          agency_id: string
+          at: string
+          body: string | null
+          company_id: string
+          connection_id: string
+          customer_name: string | null
+          customer_number: string
+          delivery_id: number
+          direction: Database['public']['Enums']['direction']
+          duration_seconds: number | null
+          from_channel: Database['public']['Enums']['channel']
+          id: string
+          kind: Database['public']['Enums']['message_kind']
+          lead_number: string
+          recording_url: string | null
+          status: Database['public']['Enums']['call_status'] | null
+          tracker_id: string
+          tracking_number: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'messages'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       me: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -520,6 +584,7 @@ export type Database = {
           from_channel: Database['public']['Enums']['channel']
           id: string
           kind: Database['public']['Enums']['message_kind']
+          lead_number: string
           recording_url: string | null
           status: Database['public']['Enums']['call_status'] | null
           tracker_id: string

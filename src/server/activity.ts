@@ -21,13 +21,14 @@ function failed(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
 }
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const uuid =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * When the agency last heard from its call trackers: the newest delivery it has. The period is counted
  * back from here, the time the reads and webhooks were given, so a page shows what they brought.
  */
-async function lastHeard(db: Db): Promise<Date | null> {
+export async function lastHeard(db: Db): Promise<Date | null> {
   const { data, error } = await db
     .from('deliveries')
     .select('received_at')
@@ -38,7 +39,7 @@ async function lastHeard(db: Db): Promise<Date | null> {
   return data ? new Date(data.received_at) : null
 }
 
-async function companyNames(db: Db): Promise<Map<string, string>> {
+export async function companyNames(db: Db): Promise<Map<string, string>> {
   const companies = await everyRow((from, to) =>
     db
       .from('companies')
@@ -55,7 +56,7 @@ async function companyNames(db: Db): Promise<Map<string, string>> {
   )
 }
 
-async function sources(db: Db): Promise<Map<string, string>> {
+export async function sources(db: Db): Promise<Map<string, string>> {
   const numbers = await everyRow((from, to) =>
     db
       .from('tracking_numbers')
@@ -72,7 +73,7 @@ async function sources(db: Db): Promise<Map<string, string>> {
   )
 }
 
-function item(
+export function activityItem(
   row: MessageRow,
   names: Map<string, string>,
   numbers: Map<string, string>,
@@ -107,23 +108,13 @@ function item(
   }
 }
 
-/** A client's calls and texts of the last 30 days, by day, newest first. None for no client. */
-export async function clientActivity(
+/** How far the copy of each of a client's calls' recordings from `since` on got, by connection and call. */
+export async function recordingTries(
   db: Db,
   clientId: string,
-): Promise<Activity> {
-  const until = uuid.test(clientId) ? await lastHeard(db) : null
-  if (!until) return { since: null, until: null, days: [] }
-  const since = periodStart(until).toISOString()
+  since: string,
+): Promise<Map<string, RecordingTries>> {
   const asked = { client_id: clientId, since }
-  const messages = await everyRow((from, to) =>
-    db
-      .rpc('client_messages', { client_id: clientId })
-      .gte('at', since)
-      .order('at', { ascending: false })
-      .order('id')
-      .range(from, to),
-  )
   const attempts = await everyRow((from, to) =>
     db
       .rpc('client_recording_attempts', asked)
@@ -131,7 +122,7 @@ export async function clientActivity(
       .order('id')
       .range(from, to),
   )
-  const tries = triesByCall(
+  return triesByCall(
     attempts.map((attempt) => ({
       about:
         attempt.about === null
@@ -142,12 +133,33 @@ export async function clientActivity(
       receivedAt: attempt.received_at,
     })),
   )
+}
+
+/** A client's calls and texts of the last 30 days, by day, newest first. None for no client. */
+export async function clientActivity(
+  db: Db,
+  clientId: string,
+): Promise<Activity> {
+  const until = uuid.test(clientId) ? await lastHeard(db) : null
+  if (!until) return { since: null, until: null, days: [] }
+  const since = periodStart(until).toISOString()
+  const messages = await everyRow((from, to) =>
+    db
+      .rpc('client_messages', { client_id: clientId })
+      .gte('at', since)
+      .order('at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  )
+  const tries = await recordingTries(db, clientId, since)
   const names = await companyNames(db)
   const numbers = await sources(db)
   return {
     since,
     until: until.toISOString(),
-    days: byDay(messages.map((row) => item(row, names, numbers, tries))),
+    days: byDay(
+      messages.map((row) => activityItem(row, names, numbers, tries)),
+    ),
   }
 }
 
