@@ -1,5 +1,6 @@
 // A client's Activity, and the copy of a call's recording it plays. Every function here acts as the
 // signed-in staff member, so row level security keeps it to their agency.
+import { systemClock } from '../lib/clock.ts'
 import { byDay, periodStart } from '../domain/activity.ts'
 import type { ActivityDay, ActivityItem } from '../domain/activity.ts'
 import { recordingState, triesByCall, untried } from '../domain/recording.ts'
@@ -11,7 +12,7 @@ import { everyRow, fromBytea } from './db.ts'
 type MessageRow = Database['public']['Tables']['messages']['Row']
 
 export interface Activity {
-  /** The period shown, from `since` up to `until`; both null when the agency has heard nothing yet. */
+  /** The period shown: the last 30 days, from `since` up to `until`, the time the page was read. */
   since: string | null
   until: string | null
   days: ActivityDay[]
@@ -23,21 +24,6 @@ function failed(error: { message: string } | null): void {
 
 export const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-/**
- * When the agency last heard from its call trackers: the newest delivery it has. The period is counted
- * back from here, the time the reads and webhooks were given, so a page shows what they brought.
- */
-export async function lastHeard(db: Db): Promise<Date | null> {
-  const { data, error } = await db
-    .from('deliveries')
-    .select('received_at')
-    .order('received_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  failed(error)
-  return data ? new Date(data.received_at) : null
-}
 
 export async function companyNames(db: Db): Promise<Map<string, string>> {
   const companies = await everyRow((from, to) =>
@@ -135,14 +121,18 @@ export async function recordingTries(
   )
 }
 
-/** A client's calls and texts of the last 30 days, by day, newest first. None for no client. */
+/**
+ * A client's calls and texts of the 30 days up to `now`, by day, newest first. None for no client. `now`
+ * is the time the page is read, so the period moves on even when nothing new comes in.
+ */
 export async function clientActivity(
   db: Db,
   clientId: string,
+  now: Date = systemClock.now(),
 ): Promise<Activity> {
-  const until = uuid.test(clientId) ? await lastHeard(db) : null
-  if (!until) return { since: null, until: null, days: [] }
-  const since = periodStart(until).toISOString()
+  const since = periodStart(now).toISOString()
+  const until = now.toISOString()
+  if (!uuid.test(clientId)) return { since, until, days: [] }
   const messages = await everyRow((from, to) =>
     db
       .rpc('client_messages', { client_id: clientId })
@@ -156,7 +146,7 @@ export async function clientActivity(
   const numbers = await sources(db)
   return {
     since,
-    until: until.toISOString(),
+    until,
     days: byDay(
       messages.map((row) => activityItem(row, names, numbers, tries)),
     ),

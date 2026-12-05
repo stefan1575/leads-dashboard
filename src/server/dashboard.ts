@@ -1,27 +1,34 @@
 // The agency's Dashboard. Every function here acts as the signed-in staff member, so row level security
 // keeps it to their agency.
+import { systemClock } from '../lib/clock.ts'
 import { periodStart } from '../domain/activity.ts'
 import { byAttention } from '../domain/dashboard.ts'
 import type { DashboardRow } from '../domain/dashboard.ts'
-import { leadCounts } from '../domain/lead.ts'
 import type { Db } from '../lib/db.ts'
-import { lastHeard, sources } from './activity.ts'
+import { sources } from './activity.ts'
 import { everyRow } from './db.ts'
 import { periodOf } from './leads.ts'
 
 export interface Dashboard {
-  /** The period counted, from `since` up to `until`; both null when the agency has heard nothing yet. */
-  since: string | null
-  until: string | null
+  /** The period counted: the last 30 days, from `since` up to `until`, the time the page was read. */
+  since: string
+  until: string
   /** One row per active client, the one that needs attention most first. */
   rows: DashboardRow[]
   /** How many calls and texts belong to no client yet. */
   unassigned: number
 }
 
-/** Every active client with its Leads page's counts and its latest call or text, and how many wait in Unassigned. */
-export async function agencyDashboard(db: Db): Promise<Dashboard> {
-  const [clients, until, numbers, unassigned] = await Promise.all([
+/**
+ * Every active client with its Leads page's counts of the 30 days up to `now` and its latest call or text,
+ * and how many wait in Unassigned. `now` is the time the page is read, as for Leads.
+ */
+export async function agencyDashboard(
+  db: Db,
+  now: Date = systemClock.now(),
+): Promise<Dashboard> {
+  const since = periodStart(now)
+  const [clients, numbers, unassigned] = await Promise.all([
     everyRow((from, to) =>
       db
         .from('clients')
@@ -30,25 +37,16 @@ export async function agencyDashboard(db: Db): Promise<Dashboard> {
         .order('id')
         .range(from, to),
     ),
-    lastHeard(db),
     sources(db),
     unassignedCount(db),
   ])
-  const since = until ? periodStart(until) : null
   const rows = await Promise.all(
     clients.map(async (client): Promise<DashboardRow> => {
-      if (!until || !since)
-        return {
-          clientId: client.id,
-          name: client.name,
-          counts: leadCounts([]),
-          latestAt: null,
-        }
       const { period, latestFromPeople } = await periodOf(
         db,
         client.id,
         since,
-        until,
+        now,
         numbers,
       )
       return {
@@ -60,8 +58,8 @@ export async function agencyDashboard(db: Db): Promise<Dashboard> {
     }),
   )
   return {
-    since: since?.toISOString() ?? null,
-    until: until?.toISOString() ?? null,
+    since: since.toISOString(),
+    until: now.toISOString(),
     rows: byAttention(rows),
     unassigned,
   }

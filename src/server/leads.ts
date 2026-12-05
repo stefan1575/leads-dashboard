@@ -1,5 +1,6 @@
 // A client's Leads and a Lead's conversation. Every function here acts as the signed-in staff member, so
 // row level security keeps it to their agency.
+import { systemClock } from '../lib/clock.ts'
 import { periodStart } from '../domain/activity.ts'
 import { inTimeOrder, periodLeads } from '../domain/lead.ts'
 import type { Conversation, LeadTouch, PeriodLeads } from '../domain/lead.ts'
@@ -8,7 +9,6 @@ import type { Db } from '../lib/db.ts'
 import {
   activityItem,
   companyNames,
-  lastHeard,
   recordingTries,
   sources,
   uuid,
@@ -17,31 +17,25 @@ import { everyRow } from './db.ts'
 
 /** A client's Leads of the period with their counts and analytics, from one read. */
 export interface Leads extends PeriodLeads {
-  /** The period shown, from `since` up to `until`; both null when the agency has heard nothing yet. */
-  since: string | null
-  until: string | null
+  /** The period shown: the last 30 days, from `since` up to `until`, the time the page was read. */
+  since: string
+  until: string
 }
 
-const none: Leads = {
-  since: null,
-  until: null,
-  ...periodLeads([], new Date(0), new Date(0)),
-  weeks: [],
-}
-
-/** A client's Leads of the last 30 days, each in its one state, with their analytics. None for no client. */
-export async function clientLeads(db: Db, clientId: string): Promise<Leads> {
-  const until = uuid.test(clientId) ? await lastHeard(db) : null
-  if (!until) return none
-  const since = periodStart(until)
-  const { period } = await periodOf(
-    db,
-    clientId,
-    since,
-    until,
-    await sources(db),
-  )
-  return { since: since.toISOString(), until: until.toISOString(), ...period }
+/**
+ * A client's Leads of the 30 days up to `now`, each in its one state, with their analytics. None for no
+ * client. `now` is the time the page is read, so the period moves on even when nothing new comes in.
+ */
+export async function clientLeads(
+  db: Db,
+  clientId: string,
+  now: Date = systemClock.now(),
+): Promise<Leads> {
+  const since = periodStart(now)
+  const shown = { since: since.toISOString(), until: now.toISOString() }
+  if (!uuid.test(clientId)) return { ...shown, ...periodLeads([], since, now) }
+  const { period } = await periodOf(db, clientId, since, now, await sources(db))
+  return { ...shown, ...period }
 }
 
 /** A client's Leads of the period, and when its latest call or text from a person came in. */

@@ -1,10 +1,12 @@
+import { systemClock } from '../../src/lib/clock.ts'
 import { expect, test } from '@playwright/test'
 import { addClient, linkCompany } from '../../src/server/clients.ts'
 import { sessionCookie } from '../../src/server/guard.ts'
 import { readConnection } from '../../src/server/intake/read.ts'
 import { newAgency, newStaff } from '../support/agencies.ts'
 
-const now = new Date('2026-11-30T12:00:00Z')
+// The app counts its period back from the clock, so the test's data is made up to the clock too.
+const now = systemClock.now()
 
 test('staff open a client’s Activity, see its calls and texts by day, and play and seek a call’s recording', async ({
   page,

@@ -57,7 +57,7 @@ test('every listed tracking number supplies its Source to Activity', async () =>
     })
   }
 
-  const items = (await clientActivity(staff.db, client.id)).days.flatMap(
+  const items = (await clientActivity(staff.db, client.id, now)).days.flatMap(
     (day) => day.items,
   )
   expect(items).toHaveLength(numbers.length)

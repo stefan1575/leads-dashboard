@@ -27,14 +27,9 @@ export function DashboardPage({ dashboard }: { dashboard: Dashboard }) {
       <h1 className="mb-1 text-xl font-semibold">Dashboard</h1>
       <p className="mb-4 text-sm text-neutral-600">
         Every active client’s people who called or texted in the last{' '}
-        {periodDays} days
-        {dashboard.since && dashboard.until && (
-          <>
-            , {date.format(new Date(dashboard.since))} to{' '}
-            {date.format(new Date(dashboard.until))}
-          </>
-        )}
-        , the one that needs attention most first. Times are UTC.
+        {periodDays} days, {date.format(new Date(dashboard.since))} to{' '}
+        {date.format(new Date(dashboard.until))}, the one that needs attention
+        most first. Times are UTC.
       </p>
       <section
         aria-label="Unassigned"

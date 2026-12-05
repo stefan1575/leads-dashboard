@@ -276,7 +276,7 @@ test('one person is one Lead, however they called or texted and from whichever o
     client.id,
   )
 
-  const seeded = await clientLeads(staff.db, client.id)
+  const seeded = await clientLeads(staff.db, client.id, now)
   // The fake gives each company three people in each state.
   expect(seeded.counts).toEqual({
     all: 9,
@@ -318,7 +318,7 @@ test('one person is one Lead, however they called or texted and from whichever o
   })
   await readConnection(agency.admin, agency.connectionId, now)
 
-  const leads = await clientLeads(staff.db, client.id)
+  const leads = await clientLeads(staff.db, client.id, now)
   const theirs = leads.rows.filter((row) => row.number === '+15125550177')
   expect(theirs).toHaveLength(1)
   expect(theirs[0]).toMatchObject({
@@ -350,7 +350,7 @@ test('one person is one Lead, however they called or texted and from whichever o
 
   const outsider = await newStaff((await newAgency(onTestFinished, { now })).id)
   expect(await leadConversation(outsider.db, client.id, lead.id)).toBeNull()
-  expect((await clientLeads(outsider.db, client.id)).rows).toEqual([])
+  expect((await clientLeads(outsider.db, client.id, now)).rows).toEqual([])
 })
 
 test('the database refuses a second Lead for the same client and number', async ({
@@ -387,10 +387,14 @@ test('a client whose only calls and texts are older than 30 days shows zeros and
     { connectionId: agency.connectionId, companyId: company.id },
     client.id,
   )
-  expect((await clientLeads(staff.db, client.id)).counts.all).toBeGreaterThan(0)
+  expect(
+    (await clientLeads(staff.db, client.id, june)).counts.all,
+  ).toBeGreaterThan(0)
 
+  // Read in November, the same history is older than the period, whether or not anything new came in.
+  expect((await clientLeads(staff.db, client.id, now)).rows).toEqual([])
   await readConnection(agency.admin, agency.connectionId, now)
-  const leads = await clientLeads(staff.db, client.id)
+  const leads = await clientLeads(staff.db, client.id, now)
   expect(leads.until).toBe(now.toISOString())
   expect(leads.rows).toEqual([])
   expect(leads.counts).toEqual(leadCounts([]))

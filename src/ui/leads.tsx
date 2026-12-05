@@ -92,14 +92,8 @@ export function ClientLeads({
       <h1 className="mb-1 text-xl font-semibold">Leads</h1>
       <p className="mb-4 text-sm text-neutral-600">
         {client.name}’s people who called or texted in the last {periodDays}{' '}
-        days
-        {leads.since && leads.until && (
-          <>
-            , {date.format(new Date(leads.since))} to{' '}
-            {date.format(new Date(leads.until))}
-          </>
-        )}
-        . Times are UTC.
+        days, {date.format(new Date(leads.since))} to{' '}
+        {date.format(new Date(leads.until))}. Times are UTC.
       </p>
       <LeadAnalytics leads={leads} />
       <nav

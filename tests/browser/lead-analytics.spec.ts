@@ -1,3 +1,4 @@
+import { systemClock } from '../../src/lib/clock.ts'
 import { expect, test } from '@playwright/test'
 import { leadStateNames, leadStates } from '../../src/domain/lead.ts'
 import { addClient, linkCompany } from '../../src/server/clients.ts'
@@ -5,7 +6,8 @@ import { sessionCookie } from '../../src/server/guard.ts'
 import { readConnection } from '../../src/server/intake/read.ts'
 import { newAgency, newStaff } from '../support/agencies.ts'
 
-const now = new Date('2026-11-30T12:00:00Z')
+// The app counts its period back from the clock, so the test's data is made up to the clock too.
+const now = systemClock.now()
 
 test('the four numbers at the top of a client’s Leads equal its tabs, its new count the Leads marked New, and its Sources add up', async ({
   page,

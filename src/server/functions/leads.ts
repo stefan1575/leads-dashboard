@@ -1,3 +1,4 @@
+import { systemClock } from '../../lib/clock.ts'
 import { createServerFn } from '@tanstack/react-start'
 import { staffOnly } from '../guard.ts'
 import { clientLeads, leadConversation } from '../leads.ts'
@@ -11,7 +12,7 @@ export const listClientLeads = createServerFn({ method: 'GET' })
   .middleware([staffOnly])
   .validator((data: unknown) => ({ clientId: stringField(data, 'clientId') }))
   .handler(({ context, data }): Promise<Leads> =>
-    clientLeads(context.db, data.clientId),
+    clientLeads(context.db, data.clientId, systemClock.now()),
   )
 
 /** One of a client's Leads with every call and text, both ways, in time order. */

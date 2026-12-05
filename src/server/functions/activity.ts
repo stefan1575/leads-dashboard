@@ -1,3 +1,4 @@
+import { systemClock } from '../../lib/clock.ts'
 import { createServerFn } from '@tanstack/react-start'
 import { clientActivity } from '../activity.ts'
 import type { Activity } from '../activity.ts'
@@ -11,5 +12,5 @@ export const listClientActivity = createServerFn({ method: 'GET' })
   .middleware([staffOnly])
   .validator((data: unknown) => ({ clientId: stringField(data, 'clientId') }))
   .handler(({ context, data }): Promise<Activity> =>
-    clientActivity(context.db, data.clientId),
+    clientActivity(context.db, data.clientId, systemClock.now()),
   )

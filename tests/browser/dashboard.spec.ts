@@ -1,3 +1,4 @@
+import { systemClock } from '../../src/lib/clock.ts'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -12,7 +13,8 @@ import { readConnection } from '../../src/server/intake/read.ts'
 import { countOf } from '../../src/ui/messages.tsx'
 import { newAgency, newStaff } from '../support/agencies.ts'
 
-const now = new Date('2026-11-30T12:00:00Z')
+// The app counts its period back from the clock, so the test's data is made up to the clock too.
+const now = systemClock.now()
 const run = promisify(execFile)
 
 test('staff sign in and land on the Dashboard, every active client’s numbers equal its Leads page, and a row opens that client’s Leads', async ({
@@ -68,7 +70,7 @@ test('staff sign in and land on the Dashboard, every active client’s numbers e
     const rows = table.locator('tbody tr')
     await expect(rows).toHaveCount(3)
     for (const client of [...clients, empty]) {
-      const counts = (await clientLeads(staff.db, client.id)).counts
+      const counts = (await clientLeads(staff.db, client.id, now)).counts
       const cells = rows.filter({ hasText: client.name }).locator('td')
       await expect(cells.nth(1)).toHaveText(String(counts.all))
       await expect(cells.nth(2)).toHaveText(String(counts['never-reached']))

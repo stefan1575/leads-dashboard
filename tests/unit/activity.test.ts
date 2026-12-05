@@ -132,7 +132,7 @@ test('a client’s Activity lists only its own calls and texts of the last 30 da
     refusedBecause: null,
   })
 
-  const activity = await clientActivity(staff.db, client.id)
+  const activity = await clientActivity(staff.db, client.id, now)
   expect(activity.until).toBe(now.toISOString())
   expect(activity.since).toBe('2026-10-31T12:00:00.000Z')
   const items = activity.days.flatMap((day) => day.items)
@@ -170,10 +170,14 @@ test('a client’s Activity lists only its own calls and texts of the last 30 da
     Buffer.from(kept.bytes.slice(10, 20)),
   )
 
+  // With nothing new heard, the period still moves on with the time the page is read.
+  const later = new Date('2027-01-30T12:00:00Z')
+  expect((await clientActivity(staff.db, client.id, later)).days).toEqual([])
+
   const outsider = await newStaff((await newAgency(onTestFinished, { now })).id)
-  expect(await clientActivity(outsider.db, client.id)).toEqual({
-    since: null,
-    until: null,
+  expect(await clientActivity(outsider.db, client.id, now)).toEqual({
+    since: '2026-10-31T12:00:00.000Z',
+    until: now.toISOString(),
     days: [],
   })
   expect(await recordingOf(outsider.db, recorded.id)).toBeNull()
@@ -213,7 +217,7 @@ test('a recording the call tracker no longer has is shown as gone, and reads sto
   for (const at of [0, 1, 3, 7, 24 * 7])
     await readConnection(agency.admin, agency.connectionId, hours(at))
   expect(await attempts()).toBe(goneAnswersBeforeGivingUp)
-  const item = (await clientActivity(staff.db, client.id)).days
+  const item = (await clientActivity(staff.db, client.id, now)).days
     .flatMap((day) => day.items)
     .find((each) => each.trackerId === call.id)
   expect(item?.recording).toBe('gone')

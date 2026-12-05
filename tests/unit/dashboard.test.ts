@@ -78,7 +78,7 @@ test('every active client has a row with its Leads page’s numbers, even with n
   const gone = await addClient(staff.db, agency.id, 'Gone Quiet')
   await setClientActive(staff.db, gone.id, false)
 
-  const dashboard = await agencyDashboard(staff.db)
+  const dashboard = await agencyDashboard(staff.db, now)
   expect(dashboard.until).toBe(now.toISOString())
   expect(dashboard.rows.map((each) => each.clientId).sort()).toEqual(
     [linked.id, other.id, empty.id].sort(),
@@ -86,7 +86,7 @@ test('every active client has a row with its Leads page’s numbers, even with n
   for (const client of [linked, other, empty]) {
     const shown = dashboard.rows.find((each) => each.clientId === client.id)
     expect(shown?.counts).toEqual(
-      (await clientLeads(staff.db, client.id)).counts,
+      (await clientLeads(staff.db, client.id, now)).counts,
     )
   }
   expect(dashboard.rows).toEqual(byAttention(dashboard.rows))
@@ -121,9 +121,9 @@ test('every active client has a row with its Leads page’s numbers, even with n
   )
 
   const outsider = await newStaff((await newAgency(onTestFinished, { now })).id)
-  expect(await agencyDashboard(outsider.db)).toEqual({
-    since: null,
-    until: null,
+  expect(await agencyDashboard(outsider.db, now)).toEqual({
+    since: '2026-10-31T12:00:00.000Z',
+    until: now.toISOString(),
     rows: [],
     unassigned: 0,
   })
