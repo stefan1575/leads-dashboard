@@ -4,6 +4,7 @@ import type {
   RemoveResult,
   StaffMember,
 } from '../server/functions/staff.ts'
+import { useAction } from './action.ts'
 import { useHydrated } from './hydrated.ts'
 
 /** The agency's staff: who they are, adding a person with a one-time link, and removing one. */
@@ -20,10 +21,17 @@ export function StaffPage({
 }) {
   const hydrated = useHydrated()
   const [email, setEmail] = useState('')
-  const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<AddResult | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
+  const adding = useAction(onAdd, (result) => {
+    setAdded(result)
+    if (result.added) setEmail('')
+  })
+  const removal = useAction(onRemove, (result) => {
+    setRemoving(null)
+    if (!result.removed) setRefused(result.refusedBecause)
+  })
 
   return (
     <>
@@ -40,16 +48,8 @@ export function StaffPage({
           className="mt-3 flex gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            setAdding(true)
             setAdded(null)
-            void onAdd(email)
-              .then((result) => {
-                setAdded(result)
-                if (result.added) setEmail('')
-              })
-              .finally(() => {
-                setAdding(false)
-              })
+            adding.start(email)
           }}
         >
           <label className="sr-only" htmlFor="new-staff-email">
@@ -68,7 +68,7 @@ export function StaffPage({
           />
           <button
             type="submit"
-            disabled={!hydrated || adding}
+            disabled={!hydrated || adding.pending}
             className="rounded bg-neutral-900 px-4 py-1.5 text-sm text-white hover:bg-neutral-700 disabled:opacity-50"
           >
             Make a link
@@ -91,6 +91,11 @@ export function StaffPage({
             />
           </div>
         )}
+        {adding.failed && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            Couldn’t reach Leads Dashboard to make the link. Try again.
+          </p>
+        )}
         {added?.added === false && (
           <p role="alert" className="mt-3 text-sm text-red-700">
             {added.refusedBecause}
@@ -101,6 +106,11 @@ export function StaffPage({
       {refused && (
         <p role="alert" className="mb-3 text-sm text-red-700">
           {refused}
+        </p>
+      )}
+      {removal.failed && (
+        <p role="alert" className="mb-3 text-sm text-red-700">
+          Couldn’t reach Leads Dashboard to remove them. Try again.
         </p>
       )}
       <table className="w-full max-w-2xl border-collapse bg-white text-left text-sm">
@@ -128,14 +138,11 @@ export function StaffPage({
                       <span>Remove {member.email}?</span>
                       <button
                         type="button"
-                        className="rounded bg-red-700 px-3 py-1 text-white hover:bg-red-600"
+                        disabled={removal.pending}
+                        className="rounded bg-red-700 px-3 py-1 text-white hover:bg-red-600 disabled:opacity-50"
                         onClick={() => {
                           setRefused(null)
-                          void onRemove(member.userId).then((result) => {
-                            setRemoving(null)
-                            if (!result.removed)
-                              setRefused(result.refusedBecause)
-                          })
+                          removal.start(member.userId)
                         }}
                       >
                         Yes, remove

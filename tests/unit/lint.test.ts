@@ -155,3 +155,18 @@ test('lint fails a server function that doesn’t go through the staff guard', a
     ),
   ).toEqual([])
 })
+
+test('lint fails a control in the UI that drops its request’s promise instead of going through useAction', async () => {
+  const problems = linter()
+  const code = `export const f = (save: () => Promise<void>) => () => void save()\n`
+  for (const file of ['src/ui/example.tsx', 'src/routes/example.tsx'])
+    expect(await problems(file, code), file).not.toEqual([])
+  expect(
+    await problems(
+      'src/ui/example.tsx',
+      `export const f = (save: () => Promise<void>) => () => void save().then(() => 1)\n`,
+    ),
+  ).not.toEqual([])
+  expect(await problems('src/ui/action.ts', code)).toEqual([])
+  expect(await problems('src/routes/api/example.ts', code)).toEqual([])
+})

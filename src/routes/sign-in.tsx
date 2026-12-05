@@ -1,6 +1,7 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { signIn } from '../server/functions/session.ts'
+import { useAction } from '../ui/action.ts'
 import { useHydrated } from '../ui/hydrated.ts'
 
 export const Route = createFileRoute('/sign-in')({
@@ -13,8 +14,16 @@ function SignIn() {
   const { token } = Route.useSearch()
   const router = useRouter()
   const hydrated = useHydrated()
-  const [state, setState] = useState<'ready' | 'signing-in' | 'refused'>(
-    'ready',
+  const [refused, setRefused] = useState(false)
+  const signingIn = useAction(
+    (token: string) => signIn({ data: { token } }),
+    async (signedIn) => {
+      if (!signedIn) {
+        setRefused(true)
+        return
+      }
+      await router.navigate({ to: '/', search: {} })
+    },
   )
 
   return (
@@ -25,7 +34,7 @@ function SignIn() {
           Only an agency’s staff can get in. Staff sign in with a one-time link
           that another staff member makes for them.
         </p>
-      ) : state === 'refused' ? (
+      ) : refused ? (
         <p role="alert" className="mt-3 text-red-700">
           This link has been used or has expired. Ask a staff member to make you
           a new one.
@@ -38,21 +47,20 @@ function SignIn() {
           </p>
           <button
             type="button"
-            disabled={!hydrated || state === 'signing-in'}
+            disabled={!hydrated || signingIn.pending}
             className="mt-6 rounded bg-neutral-900 px-4 py-2 text-white hover:bg-neutral-700 disabled:opacity-50"
             onClick={() => {
-              setState('signing-in')
-              void signIn({ data: { token } }).then(async (signedIn) => {
-                if (!signedIn) {
-                  setState('refused')
-                  return
-                }
-                await router.navigate({ to: '/', search: {} })
-              })
+              signingIn.start(token)
             }}
           >
             Sign in
           </button>
+          {signingIn.failed && (
+            <p role="alert" className="mt-3 text-red-700">
+              Couldn’t reach Leads Dashboard to sign you in. Your link still
+              works: try again.
+            </p>
+          )}
         </>
       )}
     </main>

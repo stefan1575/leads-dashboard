@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { useAction } from './action.ts'
 
 const pages = [
   { to: '/deliveries', label: 'Deliveries' },
@@ -16,16 +17,25 @@ export function Layout({
   onSignOut: () => Promise<void>
   children: ReactNode
 }) {
+  const signingOut = useAction(onSignOut, () => undefined)
   return (
     <div className="flex min-h-screen flex-col bg-neutral-50 text-neutral-900">
       <header className="flex h-14 items-center gap-4 border-b border-neutral-200 bg-white px-6">
         <span className="font-semibold">Leads Dashboard</span>
         <span className="text-sm text-neutral-500">{staff.agencyName}</span>
         <span className="ml-auto text-sm text-neutral-600">{staff.email}</span>
+        {signingOut.failed && (
+          <span role="alert" className="text-sm text-red-700">
+            Couldn’t sign you out. Try again.
+          </span>
+        )}
         <button
           type="button"
-          className="rounded border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100"
-          onClick={() => void onSignOut()}
+          disabled={signingOut.pending}
+          className="rounded border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100 disabled:opacity-50"
+          onClick={() => {
+            signingOut.start()
+          }}
         >
           Sign out
         </button>

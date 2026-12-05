@@ -174,6 +174,13 @@ const outsideCallTracker =
   'Only src/server/call-tracker/ talks to the call tracker, or anything else over the network.'
 
 /** @type {[string, string][]} */
+const unansweredRequests = [
+  [
+    `UnaryExpression[operator='void'][argument.type=/^(CallExpression|AwaitExpression)$/]`,
+    'A control runs its request through useAction (src/ui/action.ts), so a request that fails gives the control back with an error instead of leaving it waiting.',
+  ],
+]
+/** @type {[string, string][]} */
 const network = [
   [
     `MemberExpression[property.name=/^(fetch|sendBeacon)$/]`,
@@ -357,6 +364,18 @@ export default defineConfig(
     ],
     rules: {
       'no-restricted-syntax': banned(clockReads, network, serverFunctions),
+    },
+  },
+  {
+    files: ['src/routes/**', 'src/ui/**'],
+    ignores: ['src/routes/api/**', 'src/ui/action.ts'],
+    rules: {
+      'no-restricted-syntax': banned(
+        clockReads,
+        network,
+        serverFunctions,
+        unansweredRequests,
+      ),
     },
   },
   {

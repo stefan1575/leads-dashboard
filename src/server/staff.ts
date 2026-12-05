@@ -35,32 +35,25 @@ export async function addStaff(
   if (!emailShape.test(email))
     throw new StaffRefused(`“${givenEmail}” is not an email address.`)
 
-  const found = await admin.rpc('user_id_by_email', { email })
-  if (found.error) throw new Error(found.error.message)
-  let userId = found.data
-  if (!userId) {
-    const created = await admin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-    })
-    if (created.error) throw new Error(created.error.message)
-    userId = created.data.user.id
-  }
+  const userId = await userFor(admin, email)
 
+  // Insert-or-keep, then read back: two invitations at once both land on one row, and whichever agency
+  // got there first is the one this person belongs to.
+  const added = await admin
+    .from('staff')
+    .upsert(
+      { user_id: userId, agency_id: agencyId },
+      { onConflict: 'user_id', ignoreDuplicates: true },
+    )
+  if (added.error) throw new Error(added.error.message)
   const staff = await admin
     .from('staff')
     .select('agency_id')
     .eq('user_id', userId)
-    .maybeSingle()
+    .single()
   if (staff.error) throw new Error(staff.error.message)
-  if (staff.data && staff.data.agency_id !== agencyId)
+  if (staff.data.agency_id !== agencyId)
     throw new StaffRefused(`${email} is staff of another agency.`)
-  if (!staff.data) {
-    const added = await admin
-      .from('staff')
-      .insert({ user_id: userId, agency_id: agencyId })
-    if (added.error) throw new Error(added.error.message)
-  }
 
   const generated = await admin.auth.admin.generateLink({
     type: 'magiclink',
@@ -72,6 +65,28 @@ export async function addStaff(
     email,
     link: signInLink(app, generated.data.properties.hashed_token),
   }
+}
+
+/**
+ * The user with this email, made if there is none. Two invitations at once may both find nobody and
+ * both try to make them: the one that loses reads back the user the other made.
+ */
+async function userFor(admin: Db, email: string): Promise<string> {
+  const existing = async (): Promise<string | null> => {
+    const found = await admin.rpc('user_id_by_email', { email })
+    if (found.error) throw new Error(found.error.message)
+    return found.data
+  }
+  const before = await existing()
+  if (before) return before
+  const created = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+  })
+  if (!created.error) return created.data.user.id
+  const after = await existing()
+  if (after) return after
+  throw new Error(created.error.message)
 }
 
 /**
