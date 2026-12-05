@@ -369,6 +369,52 @@ export type Database = {
           },
         ]
       }
+      tracking_numbers: {
+        Row: {
+          agency_id: string
+          company_id: string
+          connection_id: string
+          delivery_id: number
+          number: string
+          source: string
+          tracker_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          agency_id: string
+          company_id: string
+          connection_id: string
+          delivery_id: number
+          number: string
+          source: string
+          tracker_id: string
+        }
+        Update: {
+          agency_id?: string
+          company_id?: string
+          connection_id?: string
+          delivery_id?: number
+          number?: string
+          source?: string
+          tracker_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'tracking_numbers_connection_id_agency_id_fkey'
+            columns: ['connection_id', 'agency_id']
+            isOneToOne: false
+            referencedRelation: 'call_tracker_connections'
+            referencedColumns: ['id', 'agency_id']
+          },
+          {
+            foreignKeyName: 'tracking_numbers_delivery_id_fkey'
+            columns: ['delivery_id']
+            isOneToOne: false
+            referencedRelation: 'deliveries'
+            referencedColumns: ['id']
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -398,6 +444,32 @@ export type Database = {
         SetofOptions: {
           from: '*'
           to: 'messages'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      client_recording_attempts: {
+        Args: { client_id: string; since: string }
+        Returns: {
+          about: string | null
+          accepted: boolean
+          agency_id: string
+          body: string
+          channel: Database['public']['Enums']['channel']
+          connection_id: string
+          content_type: string | null
+          id: number
+          item_count: number | null
+          kind: Database['public']['Enums']['delivery_kind']
+          received_at: string
+          refused_because: string | null
+          request: string
+          signature: string | null
+          status: number | null
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'deliveries'
           isOneToOne: false
           isSetofReturn: true
         }

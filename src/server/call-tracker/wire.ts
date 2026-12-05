@@ -131,11 +131,24 @@ export function companies(body: Uint8Array): Parsed<TrackedCompany[]> {
   )
 }
 
-/** How many numbers a listing holds; their details are kept only as received. */
-export function numbers(body: Uint8Array): Parsed<number> {
-  return parse(body, (json) => {
-    const items = list(json, 'numbers')
-    for (const item of items) text(object(item, 'one of numbers'), 'id')
-    return items.length
-  })
+/** A tracking number as the call tracker lists it, with its Source. */
+export interface TrackedNumber {
+  id: string
+  companyId: string
+  number: string
+  source: string
+}
+
+export function numbers(body: Uint8Array): Parsed<TrackedNumber[]> {
+  return parse(body, (json) =>
+    list(json, 'numbers').map((value) => {
+      const item = object(value, 'one of numbers')
+      return {
+        id: text(item, 'id'),
+        companyId: text(item, 'companyId'),
+        number: text(item, 'number'),
+        source: text(item, 'source'),
+      }
+    }),
+  )
 }

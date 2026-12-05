@@ -156,6 +156,42 @@ test('lint fails a server function that doesn’t go through the staff guard', a
   ).toEqual([])
 })
 
+test('lint fails a server route that doesn’t go through the staff guard, but the webhook', async () => {
+  const problems = linter()
+  const file = 'src/routes/api/example/$id.ts'
+  const head = `import { createFileRoute } from '@tanstack/react-router'
+import { staffRequest, other } from '../../../server/guard.ts'
+`
+  const route = (server: string): string =>
+    `${head}export const Route = createFileRoute('/api/example/$id')({ server: ${server} })
+`
+  const get = `handlers: { GET: () => new Response('x') }`
+  for (const server of [
+    `{ ${get} }`,
+    `{ middleware: [], ${get} }`,
+    `{ middleware: [other], ${get} }`,
+    `{ middleware: [other, staffRequest], ${get} }`,
+    `{ handlers: { GET: { middleware: [staffRequest], handler: () => new Response('x') } } }`,
+    `server`,
+  ])
+    expect(await problems(file, route(server)), server).not.toEqual([])
+  expect(
+    await problems(
+      file,
+      route(`{ middleware: [staffRequest, other], ${get} }`),
+    ),
+  ).toEqual([])
+  expect(
+    await problems('src/routes/_staff/example.tsx', route(`{ ${get} }`)),
+  ).not.toEqual([])
+  expect(
+    await problems(
+      'src/routes/api/webhooks/example.$id.ts',
+      route(`{ handlers: { POST: () => new Response('x') } }`),
+    ),
+  ).toEqual([])
+})
+
 test('lint fails a control in the UI that drops its request’s promise instead of going through useAction', async () => {
   const problems = linter()
   const code = `export const f = (save: () => Promise<void>) => () => void save()\n`

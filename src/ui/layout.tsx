@@ -12,7 +12,10 @@ const agencyPages = [
   { to: '/staff', label: 'Staff' },
 ] as const
 
-const clientPages = [{ to: '/clients/$clientId', label: 'Overview' }] as const
+const clientPages = [
+  { to: '/clients/$clientId', label: 'Overview' },
+  { to: '/clients/$clientId/activity', label: 'Activity' },
+] as const
 
 const linkClass =
   'block rounded px-3 py-2 text-neutral-700 hover:bg-neutral-100'

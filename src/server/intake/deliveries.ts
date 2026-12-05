@@ -43,7 +43,7 @@ export async function findConnection(
 export type Derived =
   | { kind: 'messages'; messages: Message[] }
   | { kind: 'companies'; companies: wire.TrackedCompany[] }
-  | { kind: 'listed'; count: number }
+  | { kind: 'numbers'; numbers: wire.TrackedNumber[] }
   | { kind: 'recording'; callId: string }
 
 export type Reading =
@@ -92,7 +92,7 @@ export function read(
     case 'numbers': {
       const parsed = wire.numbers(body)
       return parsed.ok
-        ? { ok: true, derived: { kind: 'listed', count: parsed.value } }
+        ? { ok: true, derived: { kind: 'numbers', numbers: parsed.value } }
         : parsed
     }
     case 'recording':
@@ -173,7 +173,7 @@ function itemCount(reading: Reading): number | null {
     return reading.derived.messages.length
   if (reading.derived.kind === 'companies')
     return reading.derived.companies.length
-  if (reading.derived.kind === 'listed') return reading.derived.count
+  if (reading.derived.kind === 'numbers') return reading.derived.numbers.length
   return null
 }
 
@@ -188,7 +188,11 @@ async function apply(
     await applyCompanies(db, connection, deliveryId, derived.companies)
     return
   }
-  // A recording is found by the delivery that holds it, and numbers are kept only as received.
+  if (derived.kind === 'numbers') {
+    await applyNumbers(db, connection, deliveryId, derived.numbers)
+    return
+  }
+  // A recording is found by the delivery that holds it.
   if (derived.kind !== 'messages') return
   if (derived.messages.length === 0) return
   const rows = derived.messages.map((message) => ({
@@ -237,9 +241,34 @@ async function applyCompanies(
   if (error) throw new Error(error.message)
 }
 
-/** Throws away an agency's Messages and companies and derives them again from its accepted deliveries, in the order they came. */
+/** Gives each listed number the Source the listing does; a number the listing leaves out keeps its last. */
+async function applyNumbers(
+  db: Db,
+  connection: Pick<Connection, 'id' | 'agencyId'>,
+  deliveryId: number,
+  numbers: wire.TrackedNumber[],
+): Promise<void> {
+  // A listing that names one number twice is taken at its last mention, as one upsert can't hold both.
+  const latest = new Map(numbers.map((number) => [number.number, number]))
+  if (latest.size === 0) return
+  const { error } = await db.from('tracking_numbers').upsert(
+    [...latest.values()].map((number) => ({
+      agency_id: connection.agencyId,
+      connection_id: connection.id,
+      number: number.number,
+      tracker_id: number.id,
+      company_id: number.companyId,
+      source: number.source,
+      delivery_id: deliveryId,
+    })),
+    { onConflict: 'connection_id,number' },
+  )
+  if (error) throw new Error(error.message)
+}
+
+/** Throws away an agency's Messages, companies and numbers and derives them again from its accepted deliveries, in the order they came. */
 export async function rebuildMessages(db: Db, agencyId: string): Promise<void> {
-  for (const table of ['messages', 'companies'] as const) {
+  for (const table of ['messages', 'companies', 'tracking_numbers'] as const) {
     const removed = await db.from(table).delete().eq('agency_id', agencyId)
     if (removed.error) throw new Error(removed.error.message)
   }

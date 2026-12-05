@@ -1,6 +1,7 @@
-// The one guard every server function goes through: it requires a signed-in staff member of an agency,
-// and gives the function a database client acting as them, so row level security shows only their agency.
-// Anyone else is sent to the sign-in page. Lint fails a server function that doesn't start with it.
+// The one guard every server function and staff route goes through: it requires a signed-in staff member
+// of an agency, and gives the function a database client acting as them, so row level security shows only
+// their agency. Anyone else is sent to the sign-in page, or answered 401 by a route. Lint fails a server
+// function or route that doesn't start with it.
 import { createMiddleware, createServerOnlyFn } from '@tanstack/react-start'
 import {
   deleteCookie,
@@ -10,7 +11,7 @@ import {
 } from '@tanstack/react-start/server'
 import { redirect } from '@tanstack/react-router'
 import { staffSession } from './session.ts'
-import type { Tokens } from './session.ts'
+import type { StaffSession, Tokens } from './session.ts'
 
 /** The cookie that carries the signed-in user's Supabase access token. */
 export const sessionCookie = 'sb-access-token'
@@ -43,17 +44,42 @@ function toSignIn(): never {
   throw new Error('redirect did not throw')
 }
 
+/** The signed-in staff member the request's cookies carry, keeping renewed tokens; null for anyone else. */
+async function signedInStaff(): Promise<StaffSession | null> {
+  const session = await staffSession({
+    accessToken: getCookie(sessionCookie),
+    refreshToken: getCookie(refreshCookie),
+  })
+  if (!session) {
+    forgetSession()
+    return null
+  }
+  if (session.renewed) keepSession(session.renewed)
+  return session
+}
+
 export const staffOnly = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
-    const session = await staffSession({
-      accessToken: getCookie(sessionCookie),
-      refreshToken: getCookie(refreshCookie),
+    const session = await signedInStaff()
+    if (!session) return toSignIn()
+    return next({
+      context: {
+        db: session.db,
+        staff: session.staff,
+        agencyId: session.staff.agencyId,
+      },
     })
-    if (!session) {
-      forgetSession()
-      return toSignIn()
-    }
-    if (session.renewed) keepSession(session.renewed)
+  },
+)
+
+/**
+ * The same guard for a server route that serves staff, such as a recording: anyone else is answered 401,
+ * since what asks is a media element, not a page that could follow a redirect.
+ */
+export const staffRequest = createMiddleware({ type: 'request' }).server(
+  async ({ next }) => {
+    const session = await signedInStaff()
+    if (!session) return new Response(null, { status: 401 })
     return next({
       context: {
         db: session.db,

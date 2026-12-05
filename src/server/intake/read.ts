@@ -1,6 +1,7 @@
 // One read of a connection's call tracker API: its companies, numbers, every call and text it lists,
 // and the recordings the app doesn't have yet. Each answer is stored as received.
 import type { DeliveryKind } from '../../domain/delivery.ts'
+import { recordingDue, triesByCall, untried } from '../../domain/recording.ts'
 import type { Db } from '../../lib/db.ts'
 import {
   readCalls,
@@ -12,14 +13,6 @@ import {
 import type { Answer } from '../call-tracker/client.ts'
 import { findConnection, take } from './deliveries.ts'
 import type { Connection } from './deliveries.ts'
-
-/** After a failed copy of a recording, the wait before the next try: an hour, doubling to a day. */
-const firstWait = 60 * 60 * 1000
-const longestWait = 24 * firstWait
-
-function retryAfter(failures: number): number {
-  return Math.min(firstWait * 2 ** Math.max(0, failures - 1), longestWait)
-}
 
 function refusal(answer: Answer): string | null {
   if (answer.unreachable !== null) return `unreachable: ${answer.unreachable}`
@@ -51,8 +44,7 @@ async function keep(
 }
 
 /**
- * Calls with a recording the app has no copy of yet. One whose copy failed is tried again on a later
- * read, waiting longer after each failure, since a recording that is missing now can come back.
+ * Calls with a recording the app has no copy of yet and is due to try again, as `recordingDue` says.
  */
 async function recordingsWanted(
   db: Db,
@@ -68,34 +60,20 @@ async function recordingsWanted(
   if (error) throw new Error(error.message)
   const { data: tried, error: triedError } = await db
     .from('deliveries')
-    .select('about, accepted, received_at')
+    .select('about, accepted, status, received_at')
     .eq('connection_id', connection.id)
     .eq('kind', 'recording')
   if (triedError) throw new Error(triedError.message)
-  const failed = new Map<string, { count: number; last: number }>()
-  const copied = new Set<string>()
-  for (const attempt of tried) {
-    if (attempt.about === null) continue
-    if (attempt.accepted) {
-      copied.add(attempt.about)
-      continue
-    }
-    const at = Date.parse(attempt.received_at)
-    const before = failed.get(attempt.about)
-    failed.set(attempt.about, {
-      count: (before?.count ?? 0) + 1,
-      last: Math.max(before?.last ?? at, at),
-    })
-  }
-  const due = (trackerId: string): boolean => {
-    if (copied.has(trackerId)) return false
-    const failures = failed.get(trackerId)
-    return (
-      !failures || now.getTime() - failures.last >= retryAfter(failures.count)
-    )
-  }
+  const tries = triesByCall(
+    tried.map((attempt) => ({
+      about: attempt.about,
+      accepted: attempt.accepted,
+      status: attempt.status,
+      receivedAt: attempt.received_at,
+    })),
+  )
   return data.flatMap((row) =>
-    row.recording_url && due(row.tracker_id)
+    row.recording_url && recordingDue(tries.get(row.tracker_id) ?? untried, now)
       ? [{ trackerId: row.tracker_id, url: row.recording_url }]
       : [],
   )

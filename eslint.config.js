@@ -168,6 +168,22 @@ const serverFunctions = [
   ],
 ]
 
+/** The one server route outside the staff guard: the webhook, which checks the call tracker's signature instead. */
+const webhookRoute = 'src/routes/api/webhooks/**'
+const serverRouteUnguarded =
+  'Every server route goes through the staff guard: server: { middleware: [staffRequest, ...] }. Only the webhook, in src/routes/api/webhooks/, is outside it.'
+/** @type {[string, string][]} */
+const staffRoutes = [
+  [
+    `CallExpression[callee.callee.name='createFileRoute'] > ObjectExpression > Property[key.name='server'] > ObjectExpression:not(:has(> Property[key.name='middleware'][value.elements.0.name='staffRequest']))`,
+    serverRouteUnguarded,
+  ],
+  [
+    `CallExpression[callee.callee.name='createFileRoute'] > ObjectExpression > Property[key.name='server'][value.type!='ObjectExpression']`,
+    serverRouteUnguarded,
+  ],
+]
+
 /** The one module that talks to the call tracker. */
 const callTracker = 'src/server/call-tracker/**'
 const outsideCallTracker =
@@ -375,6 +391,19 @@ export default defineConfig(
         network,
         serverFunctions,
         unansweredRequests,
+        staffRoutes,
+      ),
+    },
+  },
+  {
+    files: ['src/routes/api/**'],
+    ignores: [webhookRoute],
+    rules: {
+      'no-restricted-syntax': banned(
+        clockReads,
+        network,
+        serverFunctions,
+        staffRoutes,
       ),
     },
   },
