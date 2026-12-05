@@ -284,8 +284,9 @@ export type Database = {
           name: string
           owner: string
           role: string
+          domain_summary: Json | null
         }
-        ComputedFields: never
+        ComputedFields: 'domain_summary'
         Insert: {
           agency_id: string
           client_id: string
@@ -813,6 +814,15 @@ export type Database = {
           connection_id: string
           texts: number
         }[]
+      }
+      domain_summary: {
+        Args: {
+          d: Omit<
+            Database['public']['Tables']['domains']['Row'],
+            Database['public']['Tables']['domains']['ComputedFields']
+          >
+        }
+        Returns: Json
       }
       e164: { Args: { number: string }; Returns: string }
       lead_messages: {
