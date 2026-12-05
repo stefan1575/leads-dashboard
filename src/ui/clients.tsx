@@ -59,6 +59,7 @@ export function ClientsPage({
         <input
           id="new-client-name"
           required
+          disabled={!hydrated}
           maxLength={200}
           placeholder="Business name"
           value={name}

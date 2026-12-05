@@ -2,6 +2,7 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { agencyChoice, switcherChoices } from '../domain/client.ts'
 import type { ClientSummary } from '../domain/client.ts'
+import { useHydrated } from './hydrated.ts'
 
 function choiceClass(picked: boolean): string {
   return `block rounded px-3 py-1.5 text-sm text-neutral-800 hover:bg-neutral-100${picked ? ' bg-neutral-100 font-medium' : ''}`
@@ -17,6 +18,7 @@ export function Switcher({
   current: ClientSummary | null
 }) {
   const router = useRouter()
+  const hydrated = useHydrated()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const box = useRef<HTMLDivElement>(null)
@@ -51,6 +53,7 @@ export function Switcher({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        disabled={!hydrated}
         className="flex items-center gap-2 rounded border border-neutral-300 px-3 py-1 text-sm hover:bg-neutral-100"
         onClick={() => {
           if (open) close()
