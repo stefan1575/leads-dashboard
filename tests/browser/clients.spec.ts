@@ -127,15 +127,20 @@ test('staff add a client, link a call tracker company to it, and switch to the c
     await expect(switcher.getByRole('link')).toHaveText([company.name])
     await switcher.getByRole('link', { name: company.name }).click()
 
+    // A client opens on its Leads; its Overview is a page of its own.
     await expect(
-      page.getByRole('heading', { level: 1, name: company.name }),
+      page.getByRole('heading', { level: 1, name: 'Leads' }),
     ).toBeVisible()
     await expect(
       page.getByRole('button', { name: `Showing ${company.name}` }),
     ).toBeVisible()
+    await page
+      .getByRole('navigation', { name: company.name })
+      .getByRole('link', { name: 'Overview' })
+      .click()
     await expect(
-      page.getByRole('navigation', { name: company.name }),
-    ).toContainText('Overview')
+      page.getByRole('heading', { level: 1, name: company.name }),
+    ).toBeVisible()
     await expect(page.getByRole('link', { name: 'Unassigned' })).toHaveCount(0)
     await expect(page.getByRole('main')).toContainText(
       `${String(ofCompany)} calls and texts`,

@@ -74,5 +74,5 @@ test('staff can reach older messages in Unassigned and on the client after linki
     { connectionId: agency.connectionId, companyId },
     client.id,
   )
-  await checkOldest(`/clients/${client.id}`)
+  await checkOldest(`/clients/${client.id}/overview`)
 })
