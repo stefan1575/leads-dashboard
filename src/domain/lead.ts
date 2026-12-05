@@ -152,7 +152,10 @@ export const chartWeeks = 26
 
 const weekMs = 7 * 24 * 60 * 60 * 1000
 
-/** One week of the weekly chart: the people of the period who called or texted in it, each once. */
+/**
+ * One week of the weekly chart: the people who called or texted the client in it, each once, whether or
+ * not they did again in the period.
+ */
 export interface WeekCount {
   /** The week runs after `start` up to and including `end`. */
   start: string
@@ -176,7 +179,7 @@ export interface PeriodLeads {
   counts: LeadCounts
   /** How many of the rows are New. */
   newCount: number
-  /** The last 26 weeks, oldest first. */
+  /** The last 26 weeks, oldest first; every week is empty when nobody is in the period. */
   weeks: WeekCount[]
   /** Each Source of the rows, the most people first; its people add up to All and its Never reached to that tab. */
   sources: SourceCount[]
@@ -184,8 +187,9 @@ export interface PeriodLeads {
 
 /**
  * The period's Leads, from each of a client's Leads with all its calls and texts, as at `until`, the
- * period's end. Only people who called or texted since the period's start are in it, and every count,
- * week and Source is over those same people.
+ * period's end. Only people who called or texted since the period's start are in it, and every count
+ * and Source is over those same people. The weeks count everyone who reached out in each of them, from
+ * all of the client's calls and texts, unless nobody is in the period.
  */
 export function periodLeads(
   people: readonly {
@@ -217,7 +221,7 @@ export function periodLeads(
     end: new Date(end - (chartWeeks - 1 - index) * weekMs).toISOString(),
     people: 0,
   }))
-  for (const { touches } of listed) {
+  for (const { touches } of rows.length === 0 ? [] : people) {
     const reachedOutIn = new Set<number>()
     for (const touch of touches) {
       if (touch.direction !== 'inbound') continue

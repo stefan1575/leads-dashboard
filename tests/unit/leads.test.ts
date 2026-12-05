@@ -233,9 +233,10 @@ test('the counts, New, the weeks and the Sources are all over the same people of
   expect(leads.weeks).toHaveLength(chartWeeks)
   expect(leads.weeks.at(-1)?.end).toBe(periodEnd.toISOString())
   expect(leads.weeks[0]?.start).toBe(daysAgo(chartWeeks * 7))
-  // Person 1 twice in the last week is counted once; person 2's call 100 days back is in week 15 back.
+  // Person 1 twice in the last week is counted once; person 2's call 100 days back is in week 15 back;
+  // person 4, not in the period, still reached out 31 days back, in week 5 back.
   expect(leads.weeks.map((week) => week.people).reverse()).toEqual([
-    1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    1, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0,
   ])
 
