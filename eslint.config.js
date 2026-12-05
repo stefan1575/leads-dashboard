@@ -273,6 +273,23 @@ const uiImports = [
       'The UI never reaches the database: it gets data through server functions.',
   },
 ]
+/** The app records who gets a client's messages, and sends nothing to anyone: no email, no text. */
+const sendsNothing =
+  'The app sends nothing to anyone: no email and no text. Recipients are a record. A sign-in link is made with generateLink and handed over by a person.'
+/** @type {{ regex: string, message: string }} */
+const messagingImport = {
+  regex:
+    '^(nodemailer|emailjs|resend|postmark|twilio|plivo|messagebird|telnyx|mailgun[.]js|mailgun-js|smtp-.*|@sendgrid/.*|@mailchimp/.*|@vonage/.*|@aws-sdk/client-(ses|sesv2|sns|pinpoint.*)|@azure/communication-.*|firebase-admin/messaging)$',
+  message: sendsNothing,
+}
+/** Supabase Auth calls that email or text a person. */
+/** @type {[string, string][]} */
+const messaging = [
+  [
+    `MemberExpression[property.name=/^(signInWithOtp|signUp|resetPasswordForEmail|inviteUserByEmail|resend|reauthenticate|updateUser)$/]`,
+    sendsNothing,
+  ],
+]
 const fakesImport = {
   regex: '(^|/)fakes(/|$)',
   message:
@@ -285,7 +302,7 @@ const fakesImport = {
  */
 const restrictedImports = (...groups) => [
   'error',
-  { patterns: [fakesImport, ...groups.flat()] },
+  { patterns: [fakesImport, messagingImport, ...groups.flat()] },
 ]
 
 /**
@@ -294,7 +311,9 @@ const restrictedImports = (...groups) => [
  */
 const banned = (...groups) => [
   'error',
-  ...groups.flat().map(([selector, message]) => ({ selector, message })),
+  ...[messaging, ...groups]
+    .flat()
+    .map(([selector, message]) => ({ selector, message })),
 ]
 
 /**
@@ -543,7 +562,17 @@ export default defineConfig(
   },
   {
     files: ['src/fakes/**'],
-    rules: { 'no-restricted-syntax': banned(fakeTimers, clockReads) },
+    rules: {
+      'no-restricted-syntax': banned(fakeTimers, clockReads),
+      'no-restricted-imports': ['error', { patterns: [messagingImport] }],
+    },
+  },
+  {
+    files: ['scripts/**', 'tests/**'],
+    rules: {
+      'no-restricted-syntax': banned(),
+      'no-restricted-imports': ['error', { patterns: [messagingImport] }],
+    },
   },
   {
     files: ['tests/**'],

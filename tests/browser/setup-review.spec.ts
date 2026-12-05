@@ -71,7 +71,9 @@ test('staff edit a client’s details and a number on its Setup, and see both ch
       page.getByRole('rowheader', { name: fresh.number }),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: /add|remove|delete/i }),
+      page
+        .getByRole('region', { name: 'Numbers' })
+        .getByRole('button', { name: /add|remove|delete/i }),
     ).toHaveCount(0)
 
     const details = page.getByRole('form', { name: 'Business details' })

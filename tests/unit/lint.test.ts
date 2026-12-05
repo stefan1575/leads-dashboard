@@ -291,3 +291,45 @@ test('lint fails a test that reaches the database as its owner outside a databas
     ).not.toEqual([])
   expect(await problems('tests/support/database.ts', exec)).toEqual([])
 })
+
+test('lint fails code that sends an email or a text, anywhere in the repo', async () => {
+  const problems = linter()
+  const files = [
+    'src/server/example.ts',
+    'src/server/call-tracker/example.ts',
+    'src/ui/example.tsx',
+    'src/fakes/call-tracker/example.ts',
+    'scripts/example.ts',
+    'tests/unit/example.test.ts',
+  ]
+  for (const file of files) {
+    for (const from of [
+      'nodemailer',
+      'twilio',
+      '@sendgrid/mail',
+      'resend',
+      '@aws-sdk/client-sns',
+      '@vonage/server-sdk',
+    ])
+      expect(
+        await problems(file, importing(from)),
+        `${file} ${from}`,
+      ).not.toEqual([])
+    for (const code of [
+      `export const r = db.auth.signInWithOtp({ email: 'a@b.test' })\n`,
+      `export const r = db.auth.signInWithOtp({ phone: '+15550100100' })\n`,
+      `export const r = db.auth.admin.inviteUserByEmail('a@b.test')\n`,
+      `export const r = db.auth.resetPasswordForEmail('a@b.test')\n`,
+      `export const r = db.auth.signUp({ email: 'a@b.test', password: 'x' })\n`,
+      `export const r = db.auth.resend({ type: 'signup', email: 'a@b.test' })\n`,
+    ])
+      expect(await problems(file, code), `${file}: ${code}`).not.toEqual([])
+  }
+  // A one-time sign-in link is made, not sent: a person hands it over.
+  expect(
+    await problems(
+      'src/server/example.ts',
+      `export const r = db.auth.admin.generateLink({ type: 'magiclink', email: 'a@b.test' })\n`,
+    ),
+  ).toEqual([])
+})
