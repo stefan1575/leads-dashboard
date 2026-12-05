@@ -1,7 +1,12 @@
 // The folder boundaries are held by lint: each case is code that breaks one, linted as if it were a file there.
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { ESLint } from 'eslint'
+import ts from 'typescript'
 import tseslint from 'typescript-eslint'
 import { expect, test } from 'vitest'
+import { boundedReads } from '../../eslint.config.js'
 
 const boundaryRules = [
   'no-restricted-imports',
@@ -205,4 +210,69 @@ test('lint fails a control in the UI that drops its request’s promise instead 
   ).not.toEqual([])
   expect(await problems('src/ui/action.ts', code)).toEqual([])
   expect(await problems('src/routes/api/example.ts', code)).toEqual([])
+})
+
+test('lint fails a server read that can return a list without a bound, as the data API cuts it off', async ({
+  onTestFinished,
+}) => {
+  const unbounded = [
+    `await db.from('clients').select('id')`,
+    `await db.from('clients').select('id').eq('active', true).order('id')`,
+    `await db.rpc('my_agency_staff')`,
+    `await db.from('clients').update({ active: true }).eq('active', false).select('id')`,
+  ]
+  const bounded = [
+    `await db.from('clients').select('id').eq('id', 'x').maybeSingle()`,
+    `await db.from('clients').select('id').order('id').limit(1)`,
+    `await everyRow((from, to) => db.from('clients').select('id').order('id').range(from, to))`,
+    `await db.rpc('user_id_by_email', { email: 'x' })`,
+    `await db.from('clients').delete().eq('id', 'x')`,
+  ]
+  const queries = [...unbounded, ...bounded]
+  // The rule reads types, so the code is linted with a program of its own: just it and what it imports.
+  const src = resolve('src').replaceAll('\\', '/')
+  const dir = await mkdtemp(join(tmpdir(), 'bounded-reads-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  const file = join(dir, 'example.ts')
+  await writeFile(
+    file,
+    [
+      `import type { Db } from '${src}/lib/db.ts'`,
+      `import { everyRow } from '${src}/server/db.ts'`,
+      ...queries.map(
+        (query, i) =>
+          `export async function f${String(i)}(db: Db): Promise<unknown> { return ${query} }`,
+      ),
+      '',
+    ].join('\n'),
+  )
+  const config = ts.getParsedCommandLineOfConfigFile(
+    resolve('tsconfig.json'),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => undefined },
+  )
+  if (!config) throw new Error('tsconfig.json did not parse')
+  const eslint = new ESLint({
+    cwd: dir,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ['**/*.ts'],
+        languageOptions: {
+          parser: tseslint.parser,
+          parserOptions: {
+            programs: [ts.createProgram([file], config.options)],
+          },
+        },
+        plugins: { local: { rules: { 'bounded-reads': boundedReads } } },
+        rules: { 'local/bounded-reads': 'error' },
+      },
+    ],
+  })
+  const [result] = await eslint.lintFiles([file])
+  expect(
+    result?.messages.filter((m) => m.ruleId !== 'local/bounded-reads'),
+  ).toEqual([])
+  const flagged = (result?.messages ?? []).map((m) => queries[m.line - 3])
+  expect(flagged).toEqual(unbounded)
 })

@@ -6,7 +6,7 @@ import { recordingState, triesByCall, untried } from '../domain/recording.ts'
 import type { RecordingTries } from '../domain/recording.ts'
 import type { Database } from '../database.types.ts'
 import type { Db } from '../lib/db.ts'
-import { fromBytea } from './db.ts'
+import { everyRow, fromBytea } from './db.ts'
 
 type MessageRow = Database['public']['Tables']['messages']['Row']
 
@@ -39,12 +39,16 @@ async function lastHeard(db: Db): Promise<Date | null> {
 }
 
 async function companyNames(db: Db): Promise<Map<string, string>> {
-  const { data, error } = await db
-    .from('companies')
-    .select('connection_id, tracker_id, name')
-  failed(error)
+  const companies = await everyRow((from, to) =>
+    db
+      .from('companies')
+      .select('connection_id, tracker_id, name')
+      .order('connection_id')
+      .order('tracker_id')
+      .range(from, to),
+  )
   return new Map(
-    (data ?? []).map((company) => [
+    companies.map((company) => [
       `${company.connection_id}/${company.tracker_id}`,
       company.name,
     ]),
@@ -52,35 +56,20 @@ async function companyNames(db: Db): Promise<Map<string, string>> {
 }
 
 async function sources(db: Db): Promise<Map<string, string>> {
-  const { data, error } = await db
-    .from('tracking_numbers')
-    .select('connection_id, number, source')
-  failed(error)
+  const numbers = await everyRow((from, to) =>
+    db
+      .from('tracking_numbers')
+      .select('connection_id, number, source')
+      .order('connection_id')
+      .order('number')
+      .range(from, to),
+  )
   return new Map(
-    (data ?? []).map((number) => [
+    numbers.map((number) => [
       `${number.connection_id}/${number.number}`,
       number.source,
     ]),
   )
-}
-
-/** How many rows one ask returns; the data API returns no more than this at once. */
-const rowsPerAsk = 1000
-
-/** Every row of a list, asked for a thousand at a time. */
-async function everyRow<T>(
-  ask: (
-    from: number,
-    to: number,
-  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += rowsPerAsk) {
-    const { data, error } = await ask(from, from + rowsPerAsk - 1)
-    failed(error)
-    rows.push(...(data ?? []))
-    if ((data ?? []).length < rowsPerAsk) return rows
-  }
 }
 
 function item(
@@ -131,12 +120,15 @@ export async function clientActivity(
     db
       .rpc('client_messages', { client_id: clientId })
       .gte('at', since)
+      .order('at', { ascending: false })
+      .order('id')
       .range(from, to),
   )
   const attempts = await everyRow((from, to) =>
     db
       .rpc('client_recording_attempts', asked)
-      .select('connection_id, about, accepted, status, received_at')
+      .select('id, connection_id, about, accepted, status, received_at')
+      .order('id')
       .range(from, to),
   )
   const tries = triesByCall(

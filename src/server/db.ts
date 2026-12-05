@@ -39,3 +39,25 @@ export function fromBytea(value: string): Uint8Array {
   if (!value.startsWith('\\x')) throw new Error('not a bytea value')
   return new Uint8Array(Buffer.from(value.slice(2), 'hex'))
 }
+
+/** How many rows one ask returns: the data API's `max_rows`, which cuts a longer list off without saying so. */
+export const rowsPerAsk = 1000
+
+/**
+ * Every row of a list, asked for a thousand at a time. `ask` must order the rows completely, so no row
+ * moves between pages. Lint refuses an awaited list read that isn't bounded, so lists come through here.
+ */
+export async function everyRow<T>(
+  ask: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += rowsPerAsk) {
+    const { data, error } = await ask(from, from + rowsPerAsk - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if ((data ?? []).length < rowsPerAsk) return rows
+  }
+}

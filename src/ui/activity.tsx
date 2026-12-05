@@ -132,15 +132,17 @@ function Row({ item }: { item: ActivityItem }) {
       <span className="text-neutral-700">
         {item.kind === 'text' ? (
           item.body
-        ) : item.status === 'answered' ? (
+        ) : (
           <>
-            Answered{' '}
+            {item.status === 'answered' ? (
+              'Answered'
+            ) : (
+              <span className="text-amber-700">Missed</span>
+            )}{' '}
             <span className="text-neutral-500 tabular-nums">
               {length(item.durationSeconds)}
             </span>
           </>
-        ) : (
-          <span className="text-amber-700">Missed</span>
         )}
       </span>
     </div>

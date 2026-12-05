@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestUrl } from '@tanstack/react-start/server'
-import { secretDb } from '../db.ts'
+import { everyRow, secretDb } from '../db.ts'
 import { staffOnly } from '../guard.ts'
 import { stringField } from './input.ts'
 import type { Staff } from '../session.ts'
@@ -27,9 +27,14 @@ export const currentStaff = createServerFn({ method: 'GET' })
 export const listStaff = createServerFn({ method: 'GET' })
   .middleware([staffOnly])
   .handler(async ({ context }): Promise<StaffMember[]> => {
-    const { data, error } = await context.db.rpc('my_agency_staff')
-    if (error) throw new Error(error.message)
-    return data.map((row) => ({ userId: row.user_id, email: row.email }))
+    const staff = await everyRow((from, to) =>
+      context.db
+        .rpc('my_agency_staff')
+        .order('email')
+        .order('user_id')
+        .range(from, to),
+    )
+    return staff.map((row) => ({ userId: row.user_id, email: row.email }))
   })
 
 /** Adds a person to the agency's staff, or makes a staff member a new link, and returns the link to hand them. */

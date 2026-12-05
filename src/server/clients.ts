@@ -6,6 +6,7 @@ import type { ClientSummary } from '../domain/client.ts'
 import type { ListedMessage } from '../domain/message.ts'
 import type { Database } from '../database.types.ts'
 import type { Db } from '../lib/db.ts'
+import { everyRow } from './db.ts'
 
 /** Why a change to a client can't be made, said to the staff member who tried. */
 export class ClientRefused extends Error {}
@@ -64,28 +65,17 @@ function sameName(name: string): ClientRefused {
 
 /** Every client of the agency, by name. */
 export async function listClients(db: Db): Promise<ClientSummary[]> {
-  const clients = await db.from('clients').select('id, name, active')
-  failed(clients.error)
-  const links = await db
-    .from('company_links')
-    .select('client_id, connection_id, company_id')
-  failed(links.error)
-  const companies = await db
-    .from('companies')
-    .select('connection_id, tracker_id, name')
-  failed(companies.error)
-  const names = new Map(
-    (companies.data ?? []).map((company) => [
-      `${company.connection_id}/${company.tracker_id}`,
-      company.name,
-    ]),
+  const clients = await everyRow((from, to) =>
+    db.from('clients').select('id, name, active').order('id').range(from, to),
   )
-  return (clients.data ?? [])
+  const links = await companyLinks(db)
+  const names = await companyNames(db)
+  return clients
     .map((client) => ({
       id: client.id,
       name: client.name,
       active: client.active,
-      companies: (links.data ?? [])
+      companies: links
         .filter((link) => link.client_id === client.id)
         .map(
           (link) =>
@@ -124,11 +114,11 @@ async function changeClient(
     .update(change)
     .eq('id', clientId)
     .select('id')
+    .maybeSingle()
   if (error?.code === uniqueViolation && change.name)
     throw sameName(change.name)
   failed(error)
-  if (!data?.length)
-    throw new ClientRefused('That client is not this agency’s.')
+  if (!data) throw new ClientRefused('That client is not this agency’s.')
 }
 
 export async function renameClient(
@@ -150,16 +140,22 @@ export async function setClientActive(
 
 /** Every company the agency's call trackers have listed or sent a call or text from, by name. */
 export async function listCompanies(db: Db): Promise<CompanySummary[]> {
-  const companies = await db
-    .from('companies')
-    .select('connection_id, tracker_id, name')
-  failed(companies.error)
-  const links = await db
-    .from('company_links')
-    .select('client_id, connection_id, company_id')
-  failed(links.error)
-  const counts = await db.rpc('company_message_counts')
-  failed(counts.error)
+  const companies = await everyRow((from, to) =>
+    db
+      .from('companies')
+      .select('connection_id, tracker_id, name')
+      .order('connection_id')
+      .order('tracker_id')
+      .range(from, to),
+  )
+  const links = await companyLinks(db)
+  const counts = await everyRow((from, to) =>
+    db
+      .rpc('company_message_counts')
+      .order('connection_id')
+      .order('company_id')
+      .range(from, to),
+  )
   const found = new Map<string, CompanySummary>()
   const at = (connectionId: string, companyId: string): CompanySummary => {
     const key = `${connectionId}/${companyId}`
@@ -176,14 +172,14 @@ export async function listCompanies(db: Db): Promise<CompanySummary[]> {
     found.set(key, made)
     return made
   }
-  for (const company of companies.data ?? [])
+  for (const company of companies)
     at(company.connection_id, company.tracker_id).name = company.name
-  for (const count of counts.data ?? []) {
+  for (const count of counts) {
     const company = at(count.connection_id, count.company_id)
     company.calls = count.calls
     company.texts = count.texts
   }
-  for (const link of links.data ?? [])
+  for (const link of links)
     at(link.connection_id, link.company_id).clientId = link.client_id
   return [...found.values()].sort(
     (a, b) =>
@@ -234,13 +230,29 @@ export async function linkCompany(
   if (error) throw new ClientRefused('That company is not this agency’s.')
 }
 
+/** Every company link of the agency. */
+function companyLinks(db: Db) {
+  return everyRow((from, to) =>
+    db
+      .from('company_links')
+      .select('client_id, connection_id, company_id')
+      .order('connection_id')
+      .order('company_id')
+      .range(from, to),
+  )
+}
+
 async function companyNames(db: Db): Promise<Map<string, string>> {
-  const { data, error } = await db
-    .from('companies')
-    .select('connection_id, tracker_id, name')
-  failed(error)
+  const companies = await everyRow((from, to) =>
+    db
+      .from('companies')
+      .select('connection_id, tracker_id, name')
+      .order('connection_id')
+      .order('tracker_id')
+      .range(from, to),
+  )
   return new Map(
-    (data ?? []).map((company) => [
+    companies.map((company) => [
       `${company.connection_id}/${company.tracker_id}`,
       company.name,
     ]),

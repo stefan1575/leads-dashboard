@@ -324,6 +324,84 @@ const noSuppressions = {
   },
 }
 
+/** The query methods after which a read returns at most a few rows. */
+const bounded = new Set(['single', 'maybeSingle', 'limit', 'range'])
+
+/**
+ * The type information typescript-eslint gives each rule.
+ * @param {unknown} services
+ */
+const typedServices = (services) =>
+  /** @type {{ program: import('typescript').Program | null, esTreeNodeToTSNodeMap: { get(node: unknown): import('typescript').Node } }} */ (
+    services
+  )
+
+/**
+ * Fails a read of the data API that may return a list without a bound: the API stops at `max_rows` and
+ * says nothing, so the rest of the list is silently missing. Read lists with everyRow (src/server/db.ts),
+ * which asks for them page by page.
+ * @type {import('eslint').Rule.RuleModule}
+ */
+export const boundedReads = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: {
+      unbounded:
+        'This read can return more rows than the data API sends at once, which drops the rest without saying so. Read the list with everyRow (src/server/db.ts), ordered completely, or end the read with .single(), .maybeSingle(), .limit() or .range().',
+    },
+  },
+  /** @param {import('eslint').Rule.RuleContext} context */
+  create(context) {
+    const services = typedServices(context.sourceCode.parserServices)
+    // Without type information, as when lint checks code for a file that doesn't exist, it can't tell.
+    if (!services.program) return {}
+    const checker = services.program.getTypeChecker()
+    /**
+     * Whether the query, once sent, answers with a list.
+     * @param {unknown} node
+     */
+    const answersList = (node) => {
+      const answer = checker.getAwaitedType(
+        checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(node)),
+      )
+      const data = answer && checker.getPropertyOfType(answer, 'data')
+      if (!data) return false
+      const type = checker.getNonNullableType(checker.getTypeOfSymbol(data))
+      return type.isUnion()
+        ? type.types.some((part) => checker.isArrayType(part))
+        : checker.isArrayType(type)
+    }
+    return {
+      CallExpression(node) {
+        // Only the outermost call of a chain: the query as it is sent.
+        if (node.parent.type === 'MemberExpression') return
+        /** @type {string[]} */
+        const methods = []
+        /** @type {typeof node.callee} */
+        let at = node
+        while (
+          at.type === 'CallExpression' &&
+          at.callee.type === 'MemberExpression' &&
+          at.callee.property.type === 'Identifier'
+        ) {
+          methods.push(at.callee.property.name)
+          at = at.callee.object
+        }
+        const query = methods.includes('from') || methods.includes('rpc')
+        const last = methods[0]
+        if (
+          query &&
+          last !== undefined &&
+          !bounded.has(last) &&
+          answersList(node)
+        )
+          context.report({ node, messageId: 'unbounded' })
+      },
+    }
+  },
+}
+
 export default defineConfig(
   {
     ignores: [
@@ -349,8 +427,19 @@ export default defineConfig(
       },
       globals: { ...globals.browser, ...globals.node },
     },
-    plugins: { local: { rules: { 'no-suppressions': noSuppressions } } },
+    plugins: {
+      local: {
+        rules: {
+          'no-suppressions': noSuppressions,
+          'bounded-reads': boundedReads,
+        },
+      },
+    },
     rules: { 'local/no-suppressions': 'error' },
+  },
+  {
+    files: ['src/server/**'],
+    rules: { 'local/bounded-reads': 'error' },
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

@@ -11,6 +11,7 @@ import {
   readTexts,
 } from '../call-tracker/client.ts'
 import type { Answer } from '../call-tracker/client.ts'
+import { everyRow } from '../db.ts'
 import { findConnection, take } from './deliveries.ts'
 import type { Connection } from './deliveries.ts'
 
@@ -51,19 +52,25 @@ async function recordingsWanted(
   connection: Connection,
   now: Date,
 ): Promise<{ trackerId: string; url: string }[]> {
-  const { data, error } = await db
-    .from('messages')
-    .select('tracker_id, recording_url')
-    .eq('connection_id', connection.id)
-    .eq('kind', 'call')
-    .not('recording_url', 'is', null)
-  if (error) throw new Error(error.message)
-  const { data: tried, error: triedError } = await db
-    .from('deliveries')
-    .select('about, accepted, status, received_at')
-    .eq('connection_id', connection.id)
-    .eq('kind', 'recording')
-  if (triedError) throw new Error(triedError.message)
+  const calls = await everyRow((from, to) =>
+    db
+      .from('messages')
+      .select('tracker_id, recording_url')
+      .eq('connection_id', connection.id)
+      .eq('kind', 'call')
+      .not('recording_url', 'is', null)
+      .order('tracker_id')
+      .range(from, to),
+  )
+  const tried = await everyRow((from, to) =>
+    db
+      .from('deliveries')
+      .select('id, about, accepted, status, received_at')
+      .eq('connection_id', connection.id)
+      .eq('kind', 'recording')
+      .order('id')
+      .range(from, to),
+  )
   const tries = triesByCall(
     tried.map((attempt) => ({
       about: attempt.about,
@@ -72,7 +79,7 @@ async function recordingsWanted(
       receivedAt: attempt.received_at,
     })),
   )
-  return data.flatMap((row) =>
+  return calls.flatMap((row) =>
     row.recording_url && recordingDue(tries.get(row.tracker_id) ?? untried, now)
       ? [{ trackerId: row.tracker_id, url: row.recording_url }]
       : [],
@@ -112,9 +119,14 @@ export async function readConnection(
 
 /** Reads every connection once, as at `now`. One that fails doesn't stop the others. */
 export async function readAll(db: Db, now: Date): Promise<void> {
-  const { data, error } = await db.from('call_tracker_connections').select('id')
-  if (error) throw new Error(error.message)
-  for (const { id } of data) {
+  const connections = await everyRow((from, to) =>
+    db
+      .from('call_tracker_connections')
+      .select('id')
+      .order('id')
+      .range(from, to),
+  )
+  for (const { id } of connections) {
     try {
       await readConnection(db, id, now)
     } catch (failure) {
